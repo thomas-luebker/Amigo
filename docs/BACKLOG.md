@@ -11,6 +11,51 @@ Planning home: the Obsidian vault (see ../CLAUDE.md) —
 `Amigo/Roadmap & Open Questions.md` for the long form. Kept in sync manually;
 this file is the repo-visible mirror.
 
+## Issue #5 — portrait layout in landscape (2026-11-12): 0.7.8 bug, already fixed in 0.7.10
+
+GitHub #5 (mbirth, 2026-11-10, iPad mini A20 Pro, version not stated):
+after turning to landscape the picture keeps the portrait layout, the
+bottom half and the LED bar are off screen.
+
+- [x] **Reproduced, and it is the store build.** 0.7.8 (tag `v0.7.8`,
+  built with Xcode 27.2) on an iPad mini (A20 Pro) simulator with
+  iPadOS 27.2: rotate to landscape, switch to another app and back, and
+  the picture is laid out 1512x2316 in the 2316x1512 window — the
+  reporter's screenshot. Rotation alone is still fine; it breaks on the
+  next re-layout (app switch here). Started in landscape it is wrong from
+  the first frame, and landscape -> portrait gave a 708x3120 layout once.
+- [x] **Cause: the SDL view-frame flip that `f9bc9db` removed.**
+  `UIKit_ComputeViewFrame` swaps width and height when the deprecated
+  `statusBarOrientation` disagrees with the window's shape. On iPadOS 27
+  that value no longer follows the device, so every call made in
+  landscape (launch, coming back to the foreground, keyboard update)
+  hands SDL a portrait frame; the core then lays out for the size SDL
+  reports. Same mechanism as Jan's squashed picture, a second trigger.
+- [x] **0.7.10 (HEAD `b113861`, `sdl3-0002`) does not show it.** Same
+  simulator, same steps: portrait -> landscape left -> app switch ->
+  portrait -> app switch -> landscape right -> app switch, and start in
+  landscape -> app switch -> portrait -> app switch. Every layout line
+  matches the window (`out=2316x1512` / `out=1512x2316`), LED bar on
+  screen in landscape. No code change was needed.
+- **The OS matters, not only the SDK.** On an iPadOS 26.5 simulator
+  (iPad mini A17 Pro) neither 0.7.8 nor 0.7.10 showed it with plain
+  rotation (app switch not tried there). The 10-17 note blamed the
+  iOS 27 SDK alone.
+- **0.7.8 is public.** `itunes.apple.com/lookup?id=6792285150` answers
+  version 0.7.8, released 2026-10-08. `APPSTORE.md` ("NOT public, the
+  store still has 0.7.7") is wrong, so every store user on iPadOS 27
+  can hit this until 0.7.10 ships. That makes 0.7.10 urgent.
+- [ ] **Not tested:** a real iPad (M4 unavailable), Split View / Stage
+  Manager resizing (no way to drive the window gestures headless; the
+  removed flip only ever applied to a full-screen window), Fit mode and
+  a real Workbench (runs were AROS, Stretch — the frame size is
+  independent of both).
+- [ ] Ship 0.7.10, then answer #5 (ask for the version to confirm 0.7.8).
+- How it was driven: Xcode 27 has no Simulator.app, so rotation came
+  from a throwaway UI test setting `XCUIDevice.shared.orientation`;
+  app switch with `simctl launch com.apple.Preferences` and back. The
+  iOS 27.2 simulator runtime (8.3 GB) was downloaded for this.
+
 ## 0.7.7 — LIVE 2026-09-09 (submitted 09-08, build 20260908)
 
 The onboarding release. Both recent 2★ reviews stopped at the same two
