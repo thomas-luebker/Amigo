@@ -113,14 +113,14 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.7.10 — on TestFlight 2026-10-15 (build 20261015; 20261014 lacked the window fix, never uploaded); 0.7.9 was never submitted, so this one goes to review
+## 0.7.10 — build 20261202 cut 2026-12-02 for review (same code as 20261017, which was uploaded 10-17 but never submitted; 20261014/20261015 were earlier TestFlight builds). 0.7.9 was never submitted, so this one goes to review
 
 ### What's New / What to Test (en)
 
 New in 0.7.10:
 • Ready for the upcoming iPad version of Amiga Imager (not released yet): an image built there opens straight in Amigo, with the CPU, memory and RTG it was built for. Your previous setup is kept as "Before Amiga Imager image" in Configurations.
 • While Amigo asks what to do with such an image, the Amiga waits: your previous setup no longer starts booting behind the question.
-• Fixed: after minimising Amigo or opening the menu, the picture could end up squashed to one side with the mouse pointer out of step, even after a restart.
+• Fixed: after turning the iPad to landscape, minimising Amigo or opening the menu, the picture could keep its portrait layout or end up squashed to one side, with the mouse pointer out of step, even after a restart.
 
 TestFlight (What to Test): with Amiga Imager 0.64 for iPad, use Open in Amigo once with Amigo closed and once with it running. The Amiga behind the question should stay still; Boot starts the new image, Not Now carries on where you were. Also minimise Amigo and open the menu with an RTG Workbench running: the picture should stay full size and the pointer should follow your finger.
 
@@ -128,7 +128,7 @@ de-DE What's New, draft:
 
     • Vorbereitet für die kommende iPad-Version von Amiga Imager (noch nicht erschienen): Ein dort gebautes Image öffnet sich direkt in Amigo, mit der CPU, dem Speicher und der RTG-Grafik, für die es gebaut wurde. Dein bisheriges Setup bleibt unter „Before Amiga Imager image" in den Configurations erhalten.
     • Während Amigo fragt, was mit so einem Image passieren soll, wartet der Amiga: Dein bisheriges Setup bootet nicht mehr im Hintergrund.
-    • Behoben: Nach dem Minimieren von Amigo oder dem Öffnen des Menüs konnte das Bild zur Seite gestaucht sein und der Mauszeiger nicht mehr stimmen, auch nach einem Neustart.
+    • Behoben: Nach dem Drehen ins Querformat, dem Minimieren von Amigo oder dem Öffnen des Menüs konnte das Bild im Hochformat-Layout bleiben oder zur Seite gestaucht sein und der Mauszeiger nicht mehr stimmen, auch nach einem Neustart.
 
 Promotional texts: as for 0.7.9, with the version number changed.
 
@@ -155,7 +155,7 @@ de-DE promotional text, draft:
 
 The App Store profile now carries App Group `group.de.amiga-imager` (needed by the handover).
 
-## 0.7.8 — NOT public (Thomas, 2026-10-15: the store still has 0.7.7); built 20261007. Earlier note claimed LIVE 2026-10-08, that was wrong
+## 0.7.8 — LIVE 2026-10-08 (build 20261007); the 10-15 "not public" note was wrong (iTunes lookup and App Store Connect both say 0.7.8, on sale)
 
 Build `20261007`, `MARKETING_VERSION 0.7.8`. Two fixes, drafted from
 `git log a5a8985..HEAD`:
