@@ -115,12 +115,13 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
 
 ## 0.7.10 — build 20261202 cut 2026-12-02 for review (same code as 20261017, which was uploaded 10-17 but never submitted; 20261014/20261015 were earlier TestFlight builds). 0.7.9 was never submitted, so this one goes to review
 
-### What's New / What to Test (en)
+### What's New / What to Test
 
-New in 0.7.10:
-• Ready for the upcoming iPad version of Amiga Imager (not released yet): an image built there opens straight in Amigo, with the CPU, memory and RTG it was built for. Your previous setup is kept as "Before Amiga Imager image" in Configurations.
-• While Amigo asks what to do with such an image, the Amiga waits: your previous setup no longer starts booting behind the question.
-• Fixed: after turning the iPad to landscape, minimising Amigo or opening the menu, the picture could keep its portrait layout or end up squashed to one side, with the mouse pointer out of step, even after a restart.
+en-US What's New, draft:
+
+    • Ready for the upcoming iPad version of Amiga Imager (not released yet): an image built there opens straight in Amigo, with the CPU, memory and RTG it was built for. Your previous setup is kept as "Before Amiga Imager image" in Configurations.
+    • While Amigo asks what to do with such an image, the Amiga waits: your previous setup no longer starts booting behind the question.
+    • Fixed: after turning the iPad to landscape, minimising Amigo or opening the menu, the picture could keep its portrait layout or end up squashed to one side, with the mouse pointer out of step, even after a restart.
 
 TestFlight (What to Test): with Amiga Imager 0.64 for iPad, use Open in Amigo once with Amigo closed and once with it running. The Amiga behind the question should stay still; Boot starts the new image, Not Now carries on where you were. Also minimise Amigo and open the menu with an RTG Workbench running: the picture should stay full size and the pointer should follow your finger.
 
@@ -130,7 +131,13 @@ de-DE What's New, draft:
     • Während Amigo fragt, was mit so einem Image passieren soll, wartet der Amiga: Dein bisheriges Setup bootet nicht mehr im Hintergrund.
     • Behoben: Nach dem Drehen ins Querformat, dem Minimieren von Amigo oder dem Öffnen des Menüs konnte das Bild im Hochformat-Layout bleiben oder zur Seite gestaucht sein und der Mauszeiger nicht mehr stimmen, auch nach einem Neustart.
 
-Promotional texts: as for 0.7.9, with the version number changed.
+Promotional text, draft:
+
+    New in 0.7.10: the picture no longer keeps its portrait layout in landscape on iPadOS 27. Also ready for the upcoming iPad version of Amiga Imager.
+
+de-DE promotional text, draft:
+
+    Neu in 0.7.10: Im Querformat bleibt das Bild unter iPadOS 27 nicht mehr im Hochformat-Layout. Außerdem vorbereitet für die kommende iPad-Version von Amiga Imager.
 
 ## 0.7.9 — on TestFlight 2026-10-12 (build 20261012), not yet submitted
 
