@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.7.10 — build 20261018 uploaded 2026-12-02 from Xcode and attached to the 0.7.10 record; What's New + promo pushed and read back (en/de), not yet submitted. Same code as 20261017 (uploaded 10-17, never submitted). 0.7.9 was never submitted, so this one goes to review
+## 0.7.10 — build 20261018 uploaded 2026-12-02 from Xcode and attached to the 0.7.10 record; What's New + promo pushed and read back (en/de). TestFlight: "looks good" (Thomas, 2026-12-05). 2026-12-05: the record is READY_FOR_REVIEW, added to a review submission that has not been sent yet. Same code as 20261017 (uploaded 10-17, never submitted). 0.7.9 was never submitted, so this one goes to review
 
 ### What's New / What to Test
 

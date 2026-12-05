@@ -51,6 +51,10 @@ bottom half and the LED bar are off screen.
   a real Workbench (runs were AROS, Stretch — the frame size is
   independent of both).
 - [ ] Ship 0.7.10, then answer #5 (ask for the version to confirm 0.7.8).
+  2026-12-05: build 20261018 uploaded 12-02, attached to the 0.7.10
+  record, metadata pushed and read back, TestFlight "looks good"
+  (Thomas). The review submission exists as a draft (READY_FOR_REVIEW)
+  and still has to be sent. #5 gets its answer when 0.7.10 is live.
 - How it was driven: Xcode 27 has no Simulator.app, so rotation came
   from a throwaway UI test setting `XCUIDevice.shared.orientation`;
   app switch with `simctl launch com.apple.Preferences` and back. The
