@@ -17,7 +17,7 @@ GitHub #4 (HoraceAndTheSpider, 2026-11-10): mount a folder as a hard
 drive, ideally in `Amigo/HardDisks/`, to avoid the HDF round-trip while
 iterating in game development. Dropbox sync of that one folder was the
 stretch ask. Thomas, 2026-12-07: likes the idea, implement it in 0.8.0.
-Reply posted 2026-12-08 — folder mounting is in progress for 0.8.0.
+Reply posted 2026-12-08 — folder mounting is planned for 0.8.0.
 
 - [ ] **Mount a folder as a hard drive.** `filesystem2=rw,DHn:Name:/path,0`
   works at the emulator level (`filesys_host.cpp` is in the core build,
