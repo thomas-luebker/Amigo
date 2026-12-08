@@ -11,6 +11,34 @@ Planning home: the Obsidian vault (see ../CLAUDE.md) —
 `Amigo/Roadmap & Open Questions.md` for the long form. Kept in sync manually;
 this file is the repo-visible mirror.
 
+## 0.8.0 — planned: folder mounting as a hard drive (GitHub #4)
+
+GitHub #4 (HoraceAndTheSpider, 2026-11-10): mount a folder as a hard
+drive, ideally in `Amigo/HardDisks/`, to avoid the HDF round-trip while
+iterating in game development. Dropbox sync of that one folder was the
+stretch ask. Thomas, 2026-12-07: likes the idea, implement it in 0.8.0.
+Reply posted 2026-12-08 — folder mounting is in progress for 0.8.0.
+
+- [ ] **Mount a folder as a hard drive.** `filesystem2=rw,DHn:Name:/path,0`
+  works at the emulator level (`filesys_host.cpp` is in the core build,
+  `my_opendir` is in `libuaecore.a`); nothing in `ConfigStore` or the UI
+  touches `filesystem2` yet. App work: pick a folder, persist it in the
+  saved configuration, emit the `filesystem2=` line alongside the
+  existing `hardfile2=` lines with a unique DH unit and volume name
+  (AmigaOS drops a second volume with the same name). Existing HDF flow
+  untouched.
+- [ ] **Folders inside `Amigo/HardDisks/` need nothing extra** — the
+  app's own `amigo/` folders are already accessible. A folder picked
+  elsewhere in Files needs a security-scoped bookmark, persisted across
+  launches.
+- [ ] **Handle a missing/moved folder** — clear error, don't crash, don't
+  silently drop the other drives.
+- [ ] **Open questions:** in-app folder only, or any Files folder too?
+  Read/write by default, read-only option? Dropbox: syncing one folder
+  into Amigo, or Dropbox browsing inside the app? (Out of scope for the
+  first cut unless the reporter answers.)
+- [ ] **Docs:** short section in `USER_GUIDE.md` / `QUICKSTART.md`.
+
 ## Issue #5 — portrait layout in landscape (2026-11-12): 0.7.8 bug, already fixed in 0.7.10
 
 GitHub #5 (mbirth, 2026-11-10, iPad mini A20 Pro, version not stated):
