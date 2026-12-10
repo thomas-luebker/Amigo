@@ -10,6 +10,10 @@
 import SwiftUI
 import UIKit
 
+#if DEBUG && targetEnvironment(simulator)
+private let advanceSimulatedFold = Notification.Name("de.amiga-imager.uae.advanceSimulatedFold")
+#endif
+
 @_cdecl("ipaduae_install_overlay")
 public func ipaduae_install_overlay() {
     FileHandle.standardError.write("iPadUAE: overlay install dispatched\n".data(using: .utf8)!)
@@ -46,15 +50,11 @@ struct InteractiveArea: ViewModifier {
     let id: String
     func body(content: Content) -> some View {
         content
-            .background(
-                GeometryReader { geo -> Color in
-                    let frame = geo.frame(in: .global)
-                    DispatchQueue.main.async {
-                        OverlayState.shared.interactiveRects[id] = frame
-                    }
-                    return Color.clear
-                }
-            )
+            .onGeometryChange(for: CGRect.self) { geo in
+                geo.frame(in: .global)
+            } action: { frame in
+                OverlayState.shared.interactiveRects[id] = frame
+            }
             .onDisappear {
                 OverlayState.shared.interactiveRects.removeValue(forKey: id)
             }
@@ -103,7 +103,7 @@ final class OverlayInstaller {
         // the joyport drops kbd2 until the user shows it (didSet keeps
         // the core in sync from then on).
         ipaduae_set_kbd_joystick(OverlayState.shared.showJoystick ? 1 : 0)
-        ipaduae_set_aspect_fit(OverlayState.shared.aspectFit ? 1 : 0)
+        OverlayState.shared.applyPictureFit()
         ipaduae_set_crt(Int32(OverlayState.shared.crtLevel))
         // Drops land on SDL's view, under the overlay window — the
         // overlay rejects touches outside its own controls.
@@ -199,6 +199,16 @@ final class OverlayInstaller {
             DispatchQueue.main.async { OverlayState.shared.showJoystick.toggle() }
         }, joyName, nil, .deliverImmediately)
 
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["AMIGO_SIMULATED_FOLD"] != nil {
+            CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: advanceSimulatedFold, object: nil)
+                }
+            }, advanceSimulatedFold.rawValue as CFString, nil, .deliverImmediately)
+        }
+        #endif
+
         let hdfName = "de.amiga-imager.uae.mountFirstHDF" as CFString
         CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
             DispatchQueue.main.async {
@@ -230,7 +240,11 @@ final class OverlayInstaller {
 final class OverlayState: ObservableObject {
     static let shared = OverlayState()
     @Published var expanded = false
-    @Published var showKeyboard = false
+    @Published var showKeyboard = false {
+        didSet {
+            if showKeyboard != oldValue { keyboardOpenedForTabletop = false }
+        }
+    }
     /// Showing the joystick overlay also puts keyboard layout B (cursor
     /// keys + right Ctrl) on the Amiga joystick port — the overlay sends
     /// those scancodes. Hidden, the port drops to "none" so cursor keys
@@ -253,7 +267,25 @@ final class OverlayState: ObservableObject {
     @Published var externalDisplay = UserDefaults.standard.object(forKey: "externalDisplay") as? Bool ?? false
     /// Letterbox the picture to its own proportions instead of stretching
     /// to fill (matters most in portrait, where full-stretch is grotesque).
-    @Published var aspectFit = UserDefaults.standard.object(forKey: "aspectFit") as? Bool ?? false
+    @Published private var aspectFit = UserDefaults.standard.object(forKey: "aspectFit") as? Bool ?? false
+    @Published private var foldAspectFit = UserDefaults.standard.object(forKey: "foldAspectFit") as? Bool ?? true
+
+    var pictureFits: Bool { foldLayout == nil ? aspectFit : foldAspectFit }
+
+    func togglePictureFit() {
+        if foldLayout == nil {
+            aspectFit.toggle()
+            UserDefaults.standard.set(aspectFit, forKey: "aspectFit")
+        } else {
+            foldAspectFit.toggle()
+            UserDefaults.standard.set(foldAspectFit, forKey: "foldAspectFit")
+        }
+        applyPictureFit()
+    }
+
+    func applyPictureFit() {
+        ipaduae_set_aspect_fit(pictureFits ? 1 : 0)
+    }
     /// Classic keyboard style: translucent overlay on the full-bleed
     /// picture (the pre-0.7.1 look, default). Off = the picture lays out
     /// above the keyboard instead (portrait-friendly, no occlusion).
@@ -333,33 +365,36 @@ final class OverlayState: ObservableObject {
     /// "Screen above" keyboard style. Fed to the core via applyPictureInset.
     var keyboardInset: CGFloat = 0
 
-    /// iPhone Duo laptop/tabletop pose: the fold, in window points, while
-    /// it divides the screen into an upper and a lower half. nil when the
-    /// device is closed, lies flat, or the fold runs vertically (book).
-    @Published private(set) var tabletopFold: CGRect?
-    private var windowHeight: CGFloat = 0
+    @Published private(set) var foldLayout: FoldLayout?
+    private var keyboardOpenedForTabletop = false
 
-    func setTabletopFold(_ fold: CGRect?, windowHeight h: CGFloat) {
-        let foldChanged = fold != tabletopFold
-        guard foldChanged || (fold != nil && h != windowHeight) else { return }
-        windowHeight = h
-        if foldChanged {
-            tabletopFold = fold
-            NSLog("iPadUAE fold: %@", fold.map { NSCoder.string(for: $0) } ?? "none")
+    func setFoldLayout(_ layout: FoldLayout?) {
+        guard layout != foldLayout else { return }
+        let pictureFitChanged = (foldLayout == nil) != (layout == nil)
+        let wasTabletop = foldLayout?.posture == .tabletop
+        let isTabletop = layout?.posture == .tabletop
+        foldLayout = layout
+
+        if isTabletop && !wasTabletop && !showKeyboard {
+            showKeyboard = true
+            keyboardOpenedForTabletop = true
+        } else if wasTabletop && !isTabletop && keyboardOpenedForTabletop {
+            showKeyboard = false
         }
+
+        let description = layout.map { "\($0.posture.rawValue) \(NSCoder.string(for: $0.crease))" }
+        NSLog("iPadUAE fold: %@", description ?? "none")
         applyPictureInset()
+        if pictureFitChanged { applyPictureFit() }
     }
 
-    /// The single writer of the core's bottom inset. Tabletop pose wins:
-    /// the picture sits above the fold and the keyboard, if shown, goes below it.
     func applyPictureInset() {
-        var frac: CGFloat = 0
-        if let fold = tabletopFold, windowHeight > 0 {
-            frac = (windowHeight - fold.minY) / windowHeight
-        } else if showKeyboard && !keyboardOverlayStyle {
-            frac = keyboardInset
+        if let layout = foldLayout {
+            ipaduae_set_picture_insets(Float(layout.bottomInset), Float(layout.rightInset))
+        } else {
+            let bottom = showKeyboard && !keyboardOverlayStyle ? keyboardInset : 0
+            ipaduae_set_picture_insets(Float(min(0.7, max(0, bottom))), 0)
         }
-        ipaduae_set_bottom_inset(Float(max(0, min(0.7, frac))))
     }
 
     /// Quick-controls cluster expanded (the extra overlay toggles).
@@ -462,16 +497,9 @@ struct OverlayRoot: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
     }
 
-    /// Keyboard height cap. Duo tabletop pose: everything below the fold
-    /// (minus the keyboard's own 8pt padding each side, its 12pt bottom
-    /// padding and a gap below the crease). Otherwise iPhone caps at 48%
-    /// so the picture stays visible; iPad keeps full-size keys.
-    private func keyboardMaxHeight(_ geo: GeometryProxy) -> CGFloat {
-        if let fold = state.tabletopFold {
-            let below = geo.frame(in: .global).maxY - fold.maxY
-            return max(120, below - 16 - 12 - 8)
-        }
-        return UIDevice.current.userInterfaceIdiom == .phone ? geo.size.height * 0.48 : .infinity
+    private var bookTrailingInset: CGFloat {
+        guard let fold = state.foldLayout, fold.posture == .book else { return 0 }
+        return fold.window.maxX - fold.crease.minX
     }
 
     var body: some View {
@@ -572,11 +600,15 @@ struct OverlayRoot: View {
             QuickControls(faded: faded, wake: wake)
                 .zIndex(9)
             QuickDisk(faded: faded, wake: wake)
+                .padding(.trailing, bookTrailingInset)
                 .zIndex(9)
             QuickDisplay(faded: faded, wake: wake)
                 .zIndex(9)
 
-            if state.showJoystick {
+            if let fold = state.foldLayout {
+                FoldInputPane(fold: fold, keyboard: state.showKeyboard, joystick: state.showJoystick)
+                    .opacity(state.overlayOpacity)
+            } else if state.showJoystick {
                 VStack {
                     Spacer()
                     VirtualJoystickView()
@@ -584,15 +616,14 @@ struct OverlayRoot: View {
                 .opacity(state.overlayOpacity)
             }
 
-            if state.showKeyboard {
+            if state.showKeyboard && state.foldLayout == nil {
                 GeometryReader { geo in
                     VStack {
                         Spacer()
                         // iPhone only: cap the keyboard so the emulator
                         // stays visible. iPad keeps its full-size keys
                         // unconditionally (maxHeight stays .infinity).
-                        // Duo tabletop pose: the whole lower half.
-                        AmigaKeyboardView(maxHeight: keyboardMaxHeight(geo))
+                        AmigaKeyboardView(maxHeight: inputCompact ? geo.size.height * 0.48 : .infinity)
                             .interactiveArea("keyboard")
                             // Report the strip the keyboard occupies so the
                             // core lays the picture out above it instead of
@@ -635,8 +666,7 @@ struct OverlayRoot: View {
                 }
                 .opacity(state.overlayOpacity)
                 .onDisappear {
-                    // showKeyboard is already false here, so this falls
-                    // back to the fold inset in tabletop pose, else 0.
+                    // The fold input pane sizes its keyboard directly.
                     state.keyboardInset = 0
                     if state.keyboardHeight != 0 {
                         state.keyboardHeight = 0
@@ -653,11 +683,13 @@ struct OverlayRoot: View {
                         NumpadView()
                             .interactiveArea("numpad")
                             .padding(.trailing, 16)
-                            .padding(.bottom, state.showJoystick
-                                     ? (inputCompact ? 140 : 200)
-                                     : (inputCompact ? 24 : 60))
+                            .padding(.bottom, state.foldLayout != nil
+                                     ? overlayBottomClearance(state) + 48
+                                     : (state.showJoystick ? (inputCompact ? 140 : 200)
+                                                           : (inputCompact ? 24 : 60)))
                     }
                 }
+                .padding(.trailing, bookTrailingInset)
                 .opacity(state.overlayOpacity)
             }
 
@@ -665,13 +697,14 @@ struct OverlayRoot: View {
                 VStack {
                     HStack {
                         Spacer()
-                        FunctionKeyBar()
+                        FunctionKeyBar(compact: inputCompact || state.foldLayout?.posture == .book)
                             .interactiveArea("fkeys")
                         Spacer()
                     }
                     .padding(.top, 8)
                     Spacer()
                 }
+                .padding(.trailing, bookTrailingInset)
                 .opacity(state.overlayOpacity)
             }
         }
@@ -682,22 +715,53 @@ struct OverlayRoot: View {
     }
 }
 
-/// iPhone Duo: reports a horizontal fold (laptop/tabletop pose) to
-/// OverlayState, which then keeps the picture above it and the keyboard
-/// below. Full-window, invisible, never hit-tested (it registers no
-/// interactiveArea, so PassthroughWindow lets touches through).
-///
+private struct FoldInputPane: View {
+    let fold: FoldLayout
+    let keyboard: Bool
+    let joystick: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let safeArea = geo.frame(in: .global)
+            let pane = fold.inputPane(in: safeArea)
+            let padding: CGFloat = 8
+            let spacing: CGFloat = 8
+            let stickSize = min(120, max(44, pane.height * 0.25))
+            let stickSpace = joystick ? stickSize + spacing : 0
+            if !pane.isEmpty {
+                VStack(spacing: spacing) {
+                    if keyboard {
+                        AmigaKeyboardView(maxHeight: pane.height - 2 * padding - stickSpace,
+                                          foldKeySpacing: pane.width < 420 ? 2 : 5)
+                            .interactiveArea("keyboard")
+                    }
+                    if joystick {
+                        VirtualJoystickView(paneDiameter: stickSize)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, padding)
+                .frame(width: pane.width, height: pane.height, alignment: .bottom)
+                .offset(x: pane.minX - safeArea.minX, y: pane.minY - safeArea.minY)
+            }
+        }
+    }
+}
+
 @available(iOS 27.1, *)
 private struct FoldObserver: View {
     @State private var hingeStatus: DeviceHinge.Status?
+    #if DEBUG && targetEnvironment(simulator)
+    private static let simulatedFoldSetting = ProcessInfo.processInfo.environment["AMIGO_SIMULATED_FOLD"]
+    @State private var simulatedPosture = FoldLayout.Posture(rawValue: Self.simulatedFoldSetting ?? "")
+    #endif
 
     var body: some View {
         GeometryReader { geo -> Color in
-            let origin = geo.frame(in: .global).origin
-            let fold = horizontalFold(geo)?.offsetBy(dx: origin.x, dy: origin.y)
-            let h = geo.size.height
+            let window = geo.frame(in: .global)
+            let fold = layout(for: geo, in: window)
             DispatchQueue.main.async {
-                OverlayState.shared.setTabletopFold(fold, windowHeight: h)
+                OverlayState.shared.setFoldLayout(fold)
             }
             return Color.clear
         }
@@ -711,16 +775,42 @@ private struct FoldObserver: View {
                 hingeStatus = status
             }
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .onReceive(NotificationCenter.default.publisher(for: advanceSimulatedFold)) { _ in
+            switch simulatedPosture {
+            case nil: simulatedPosture = .tabletop
+            case .tabletop: simulatedPosture = .book
+            case .book: simulatedPosture = nil
+            }
+        }
+        #endif
     }
 
-    /// The active fold, if it runs horizontally, in `geo`'s local space.
-    private func horizontalFold(_ geo: GeometryProxy) -> CGRect? {
+    private func layout(for geo: GeometryProxy, in window: CGRect) -> FoldLayout? {
+        #if DEBUG && targetEnvironment(simulator)
+        // Exercise the same layout and renderer when Device Hub is unavailable.
+        if Self.simulatedFoldSetting != nil {
+            switch simulatedPosture {
+            case .tabletop:
+                return FoldLayout(division: CGRect(x: window.minX, y: window.midY - 20,
+                                                   width: window.width, height: 40), in: window)
+            case .book:
+                return FoldLayout(division: CGRect(x: window.midX - 20, y: window.minY,
+                                                   width: 40, height: window.height), in: window)
+            case nil:
+                return nil
+            }
+        }
+        #endif
+
         guard hingeStatus == nil || hingeStatus == .partiallyOpen else { return nil }
-        // The default query returns active divisions. Only a horizontal
-        // division has an upper area for the picture and a lower area for input.
-        return geo.reservedRegions(kind: .division)
-            .map(\.frame)
-            .first { $0.width > $0.height }
+        for region in geo.reservedRegions(kind: .division) {
+            let crease = region.frame.offsetBy(dx: window.minX, dy: window.minY)
+            if let layout = FoldLayout(division: crease, in: window) {
+                return layout
+            }
+        }
+        return nil
     }
 }
 
@@ -731,6 +821,9 @@ private struct FoldObserver: View {
 /// joystick can be up together, and when they are the keyboard sits above
 /// the D-pad and is the taller obstacle.
 func overlayBottomClearance(_ state: OverlayState) -> CGFloat {
+    if let fold = state.foldLayout {
+        return fold.posture == .tabletop ? fold.window.maxY - fold.crease.minY + 12 : 16
+    }
     var pad: CGFloat = 16
     if state.showJoystick {
         pad = max(pad, inputCompact ? 150 : 190)
@@ -854,16 +947,14 @@ struct QuickDisplay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
-                state.aspectFit.toggle()
-                UserDefaults.standard.set(state.aspectFit, forKey: "aspectFit")
-                ipaduae_set_aspect_fit(state.aspectFit ? 1 : 0)
+                state.togglePictureFit()
                 wake()
             } label: {
-                Image(systemName: state.aspectFit ? "aspectratio" : "aspectratio.fill")
+                Image(systemName: state.pictureFits ? "aspectratio" : "aspectratio.fill")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .frame(width: 40, height: 40)
-                    .background((state.aspectFit ? Color.red.opacity(0.7)
+                    .background((state.pictureFits ? Color.red.opacity(0.7)
                                                  : Color.black.opacity(0.35)), in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
                     .contentShape(Circle())
@@ -906,7 +997,7 @@ struct QuickDisplay: View {
         .padding(.top, 10)
         .padding(.leading, 18)
         .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
-        .animation(.easeOut(duration: 0.2), value: state.aspectFit)
+        .animation(.easeOut(duration: 0.2), value: state.pictureFits)
     }
 
     private func quickButton(_ icon: String, on: Bool, id: String,
@@ -1244,12 +1335,10 @@ struct DisplayPanel: View {
                         UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
                         ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
                     }
-                    MenuRow(icon: state.aspectFit ? "aspectratio" : "aspectratio.fill",
-                            title: state.aspectFit ? "Picture: Fit (keeps proportions)" : "Picture: Stretch (fills screen)",
-                            active: state.aspectFit) {
-                        state.aspectFit.toggle()
-                        UserDefaults.standard.set(state.aspectFit, forKey: "aspectFit")
-                        ipaduae_set_aspect_fit(state.aspectFit ? 1 : 0)
+                    MenuRow(icon: state.pictureFits ? "aspectratio" : "aspectratio.fill",
+                            title: state.pictureFits ? "Picture: Fit (keeps proportions)" : "Picture: Stretch (fills available space)",
+                            active: state.pictureFits) {
+                        state.togglePictureFit()
                     }
                     MenuRow(icon: "tv", title: state.externalDisplay ? "TV Out: On (when connected)" : "TV Out: Off",
                             active: state.externalDisplay) {

@@ -222,15 +222,11 @@ extern "C" void ipaduae_set_kbd_joystick(int on)
     unix_input_set_kbd_joystick(on);
 }
 
-/* Bottom strip of the window reserved for the virtual keyboard (fraction
- * of window height); the picture lays out above it. 0 restores overlay. */
-extern float unix_video_bottom_inset;
+extern void unix_video_set_picture_insets(float bottom, float right);
 
-extern "C" void ipaduae_set_bottom_inset(float fraction)
+extern "C" void ipaduae_set_picture_insets(float bottom, float right)
 {
-    if (fraction < 0.0f) fraction = 0.0f;
-    if (fraction > 0.7f) fraction = 0.7f;
-    unix_video_bottom_inset = fraction;
+    unix_video_set_picture_insets(bottom, right);
 }
 
 /* Picture proportions: fit (letterbox) vs the historical stretch. */

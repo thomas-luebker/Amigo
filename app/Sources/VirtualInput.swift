@@ -82,22 +82,19 @@ struct AmigaKeyboardView: View {
          Key(label: "←", code: SC.left), Key(label: "↓", code: SC.down), Key(label: "→", code: SC.right)],
     ]
 
-    private static let spacing: CGFloat = 5
-    private static let maxRowHeight: CGFloat = 40
-
-    /// Cap from the presenting container (55% of its height on iPhone —
-    /// the emulator display must stay visible above the keyboard). iPad
-    /// containers are tall enough that rows stay at maxRowHeight.
+    /// Fold layouts provide a budget for the entire keyboard, including
+    /// its outer padding, and can use closer keys in a narrow book pane.
     var maxHeight: CGFloat = .infinity
+    var foldKeySpacing: CGFloat? = nil
 
-    /// Tighter vertical gaps when height-capped (iPhone) — the saved
-    /// pixels go into the keys themselves.
-    private var vSpacing: CGFloat { maxHeight.isFinite ? 3 : Self.spacing }
+    private var keySpacing: CGFloat { foldKeySpacing ?? 5 }
+    private var vSpacing: CGFloat { maxHeight.isFinite ? 3 : 5 }
 
     private var rowHeight: CGFloat {
-        let chrome = 16 + CGFloat(Self.rows.count - 1) * vSpacing
+        let chrome: CGFloat = (foldKeySpacing == nil ? 16 : 32)
+            + CGFloat(Self.rows.count - 1) * vSpacing
         let fit = (maxHeight - chrome) / CGFloat(Self.rows.count)
-        return min(Self.maxRowHeight, max(21, fit))
+        return min(40, max(foldKeySpacing == nil ? 21 : 1, fit))
     }
 
     /// Key-unit width for one row. Every row carries the same 15.0 units
@@ -105,9 +102,9 @@ struct AmigaKeyboardView: View {
     /// `spacing`) eat a different amount per row — the unit is therefore
     /// solved per row so all six end flush on the right. The residual
     /// difference in key width between rows is under 5%.
-    private static func keyUnit(for width: CGFloat, row: [Key]) -> CGFloat {
+    private func keyUnit(for width: CGFloat, row: [Key]) -> CGFloat {
         let units = row.reduce(0) { $0 + $1.width }
-        let gaps = CGFloat(row.count - 1) * spacing
+        let gaps = CGFloat(row.count - 1) * keySpacing
         return max(1, (width - gaps) / max(units, 0.001))
     }
 
@@ -116,8 +113,8 @@ struct AmigaKeyboardView: View {
             VStack(spacing: vSpacing) {
                 ForEach(0..<Self.rows.count, id: \.self) { r in
                     let row = Self.rows[r]
-                    let unit = Self.keyUnit(for: geo.size.width, row: row)
-                    HStack(spacing: Self.spacing) {
+                    let unit = keyUnit(for: geo.size.width, row: row)
+                    HStack(spacing: keySpacing) {
                         ForEach(row) { key in
                             KeyButton(key: key,
                                       width: unit * key.width,
@@ -179,12 +176,21 @@ struct KeyButton: View {
                         }
                     }
             )
+            .onDisappear {
+                if key.modifier ? latched : pressed {
+                    ipaduae_send_key(Int32(key.code), 0)
+                }
+                pressed = false
+                latched = false
+            }
     }
 }
 
 /// Compact function-key strip (F1–F10) for Amiga apps — the iPad Magic
 /// Keyboard has no function row, so this is the only way to send them.
 struct FunctionKeyBar: View {
+    var compact = inputCompact
+
     private static let fkeys: [(String, Int)] = [
         ("F1", SC.f1), ("F2", SC.f2), ("F3", SC.f3), ("F4", SC.f4), ("F5", SC.f5),
         ("F6", SC.f6), ("F7", SC.f7), ("F8", SC.f8), ("F9", SC.f9), ("F10", SC.f10),
@@ -193,7 +199,7 @@ struct FunctionKeyBar: View {
     var body: some View {
         // One 10-key strip on iPad; two rows of five on iPhone, where the
         // strip would overflow a portrait screen.
-        let rows = inputCompact
+        let rows = compact
             ? [Array(Self.fkeys[0..<5]), Array(Self.fkeys[5..<10])]
             : [Self.fkeys]
         VStack(spacing: 5) {
@@ -238,8 +244,10 @@ struct NumpadView: View {
 
 /// D-pad + fire button driving keyboard-layout-B joystick (joyport1=kbd2).
 struct VirtualJoystickView: View {
+    var paneDiameter: CGFloat? = nil
     @ObservedObject private var state = OverlayState.shared
     @State private var activeCodes: Set<Int> = []
+    @State private var firePressed = false
     @State private var autoFireTimer: Timer?
     @State private var autoFireDown = false
 
@@ -250,9 +258,9 @@ struct VirtualJoystickView: View {
     }
 
     // Compact circles on iPhone; the drag math scales with the size.
-    private var dpadSize: CGFloat { inputCompact ? 120 : 150 }
-    private var fireSize: CGFloat { inputCompact ? 90 : 110 }
-    private var deadZone: CGFloat { inputCompact ? 15 : 18 }
+    private var dpadSize: CGFloat { paneDiameter ?? (inputCompact ? 120 : 150) }
+    private var fireSize: CGFloat { paneDiameter.map { max(44, $0 * 0.8) } ?? (inputCompact ? 90 : 110) }
+    private var deadZone: CGFloat { paneDiameter.map { $0 * 0.125 } ?? (inputCompact ? 15 : 18) }
 
     var body: some View {
         HStack {
@@ -295,26 +303,30 @@ struct VirtualJoystickView: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { _ in
-                            guard !activeCodes.contains(SC.rctrl) else { return }
-                            activeCodes.insert(SC.rctrl)
+                            guard !firePressed else { return }
+                            firePressed = true
                             if state.autoFireRate > 0 {
                                 startAutoFire()
                             } else {
                                 ipaduae_send_key(Int32(SC.rctrl), 1)
                             }
                         }
-                        .onEnded { _ in
-                            activeCodes.remove(SC.rctrl)
-                            stopAutoFire()
-                            ipaduae_send_key(Int32(SC.rctrl), 0)
-                        }
+                        .onEnded { _ in releaseFire() }
                 )
         }
-        .padding(.horizontal, inputCompact ? 24 : 40)
-        .padding(.bottom, inputCompact ? 16 : 30)
-        // Releasing the key on disappear matters: hiding the joystick
-        // mid-press would otherwise leave FIRE held down in the guest.
-        .onDisappear { stopAutoFire(); if activeCodes.contains(SC.rctrl) { ipaduae_send_key(Int32(SC.rctrl), 0) } }
+        .padding(.horizontal, paneDiameter == nil ? (inputCompact ? 24 : 40) : 12)
+        .padding(.bottom, paneDiameter == nil ? (inputCompact ? 16 : 30) : 0)
+        .onDisappear {
+            setDirection([])
+            releaseFire()
+        }
+    }
+
+    private func releaseFire() {
+        guard firePressed else { return }
+        firePressed = false
+        stopAutoFire()
+        ipaduae_send_key(Int32(SC.rctrl), 0)
     }
 
     /// Toggle FIRE at `autoFireRate` shots per second for as long as the
