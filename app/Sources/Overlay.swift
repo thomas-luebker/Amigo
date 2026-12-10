@@ -326,7 +326,7 @@ final class OverlayState: ObservableObject {
 
     /// Measured height of the on-screen keyboard, so the quick-controls
     /// button can sit clear of it instead of over the top row of keys.
-    /// Written from the keyboard's own geometry each layout pass.
+    /// Published when the keyboard's measured height changes by over half a point.
     @Published var keyboardHeight: CGFloat = 0
 
     /// Quick-controls cluster expanded (the extra overlay toggles).
@@ -548,7 +548,7 @@ struct OverlayRoot: View {
                             // Report the strip the keyboard occupies so the
                             // core lays the picture out above it instead of
                             // underneath (the r/amiga portrait request).
-                            // Every layout pass re-reports; cheap & idempotent.
+                            // The measurement may repeat on any layout pass.
                             .background(GeometryReader { kb -> Color in
                                 let frac = state.keyboardOverlayStyle ? 0
                                     : (geo.size.height - kb.frame(in: .global).minY)
@@ -568,7 +568,12 @@ struct OverlayRoot: View {
                                     // is not there — permanent black band.
                                     guard state.showKeyboard else { return }
                                     ipaduae_set_bottom_inset(Float(max(0, min(0.7, frac))))
-                                    state.keyboardHeight = max(0, h)
+                                    let newHeight = max(0, h)
+                                    // Publishing an equal value schedules the
+                                    // next layout pass and keeps the loop alive.
+                                    if abs(state.keyboardHeight - newHeight) > 0.5 {
+                                        state.keyboardHeight = newHeight
+                                    }
                                 }
                                 return Color.clear
                             })
@@ -580,7 +585,9 @@ struct OverlayRoot: View {
                 .opacity(state.overlayOpacity)
                 .onDisappear {
                     ipaduae_set_bottom_inset(0)
-                    state.keyboardHeight = 0
+                    if state.keyboardHeight != 0 {
+                        state.keyboardHeight = 0
+                    }
                 }
             }
 
