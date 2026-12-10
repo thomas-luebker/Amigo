@@ -113,6 +113,26 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
+## 0.8.0 — build 20261209.1 (draft)
+
+en-US What's New, draft:
+
+    • On iPhone Duo in tabletop posture, the Amiga picture stays above the fold and the keyboard opens below it. The on-screen joystick and keyboard can share the lower pane.
+    • In book posture, the Amiga picture stays on the left and the touch keyboard and joystick use the right pane.
+    • Fixed a slowdown that could occur when the on-screen keyboard was open.
+
+de-DE What's New, draft:
+
+    • Im Tischmodus des iPhone Duo bleibt das Amiga-Bild oberhalb des Falzes und die Tastatur öffnet sich darunter. Tastatur und Bildschirm-Joystick können gleichzeitig genutzt werden.
+    • Im Buchmodus bleibt das Amiga-Bild links. Bildschirmtastatur und Joystick liegen rechts.
+    • Ein Fehler wurde behoben, der Amigo bei geöffneter Bildschirmtastatur ausbremsen konnte.
+
+TestFlight (What to Test): In tabletop posture, dismiss the keyboard and
+enable the joystick. Reopen the keyboard and verify that both controls fit
+below the fold. Rotate to book, use the keyboard and joystick on the right,
+and flatten the device to restore the full picture. Repeat keyboard open
+and close on a conventional iPhone and iPad.
+
 ## 0.7.10 — build 20261018 uploaded 2026-12-02 from Xcode and attached to the 0.7.10 record; What's New + promo pushed and read back (en/de). TestFlight: "looks good" (Thomas, 2026-12-05). 2026-12-05: the record is READY_FOR_REVIEW, added to a review submission that has not been sent yet. Same code as 20261017 (uploaded 10-17, never submitted). 0.7.9 was never submitted, so this one goes to review
 
 ### What's New / What to Test

@@ -9,8 +9,9 @@
   Touch and tablet coordinates use that rectangle to map into the guest.
 - **Native controls.** A passthrough UIKit window hosts SwiftUI. Its
   interactive areas intercept overlay touches. Other touches reach SDL.
-  The keyboard and tabletop feature share a bottom-inset bridge, which
-  changes the space used to present the current guest framebuffer.
+  The keyboard and fold layouts share a presentation-inset bridge.
+  The renderer uses bottom and right insets to size the guest picture
+  and map pointer coordinates to it.
 - **Machine data.** The Swift app owns machine configurations, media
   selection, save states, and the iCloud and Amiga Imager handoffs.
   WinUAE runs the selected machine with the media the user supplies.

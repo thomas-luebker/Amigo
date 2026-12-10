@@ -2,7 +2,7 @@
 
 | Priority | Work | Current evidence and next milestone |
 | --- | --- | --- |
-| P0 | Duo and adaptive layout | The keyboard fix and horizontal-fold layout build separately on `duo-support`. Finish the posture and inner display checks in the [Duo initiative](initiatives/IPHONE_DUO.md). |
+| P0 | Duo and adaptive layout | 0.8.0 adds automatic tabletop keyboard display, simultaneous keyboard and joystick, and a separate book layout. See the [Duo initiative](initiatives/IPHONE_DUO.md) for simulator evidence and the Device Hub checks. |
 | P0 | Emulation quality | Keep WinUAE in production. Use the [source review](UPSTREAM_COMPONENTS.md) to select a vAmigaTS reference case and run it repeatedly through a deterministic WinUAE runner before broadening coverage. |
 | P0 | Performance | The [baseline](PERFORMANCE_BASELINE.md) includes the measured keyboard regression. Add repeatable interpreter, rendering, audio, frame pacing, memory and power workloads before setting gates. |
 | P1 | Apple-native graphics and input | Evaluate CRT techniques, Metal rendering, controllers, adaptive input, portable machine packages, Amiga Imager integration, and native tvOS and visionOS. |
