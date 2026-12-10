@@ -329,6 +329,39 @@ final class OverlayState: ObservableObject {
     /// Published when the keyboard's measured height changes by over half a point.
     @Published var keyboardHeight: CGFloat = 0
 
+    /// Fraction of the window height the keyboard covers, for the
+    /// "Screen above" keyboard style. Fed to the core via applyPictureInset.
+    var keyboardInset: CGFloat = 0
+
+    /// iPhone Duo laptop/tabletop pose: the fold, in window points, while
+    /// it divides the screen into an upper and a lower half. nil when the
+    /// device is closed, lies flat, or the fold runs vertically (book).
+    @Published private(set) var tabletopFold: CGRect?
+    private var windowHeight: CGFloat = 0
+
+    func setTabletopFold(_ fold: CGRect?, windowHeight h: CGFloat) {
+        let foldChanged = fold != tabletopFold
+        guard foldChanged || (fold != nil && h != windowHeight) else { return }
+        windowHeight = h
+        if foldChanged {
+            tabletopFold = fold
+            NSLog("iPadUAE fold: %@", fold.map { NSCoder.string(for: $0) } ?? "none")
+        }
+        applyPictureInset()
+    }
+
+    /// The single writer of the core's bottom inset. Tabletop pose wins:
+    /// the picture sits above the fold and the keyboard, if shown, goes below it.
+    func applyPictureInset() {
+        var frac: CGFloat = 0
+        if let fold = tabletopFold, windowHeight > 0 {
+            frac = (windowHeight - fold.minY) / windowHeight
+        } else if showKeyboard && !keyboardOverlayStyle {
+            frac = keyboardInset
+        }
+        ipaduae_set_bottom_inset(Float(max(0, min(0.7, frac))))
+    }
+
     /// Quick-controls cluster expanded (the extra overlay toggles).
     /// Auto-fire rate for the virtual joystick's FIRE button, in shots
     /// per second. 0 = off (hold means hold, the classic behaviour).
@@ -429,8 +462,24 @@ struct OverlayRoot: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
     }
 
+    /// Keyboard height cap. Duo tabletop pose: everything below the fold
+    /// (minus the keyboard's own 8pt padding each side, its 12pt bottom
+    /// padding and a gap below the crease). Otherwise iPhone caps at 48%
+    /// so the picture stays visible; iPad keeps full-size keys.
+    private func keyboardMaxHeight(_ geo: GeometryProxy) -> CGFloat {
+        if let fold = state.tabletopFold {
+            let below = geo.frame(in: .global).maxY - fold.maxY
+            return max(120, below - 16 - 12 - 8)
+        }
+        return UIDevice.current.userInterfaceIdiom == .phone ? geo.size.height * 0.48 : .infinity
+    }
+
     var body: some View {
         ZStack {
+            if #available(iOS 27.1, *) {
+                FoldObserver()
+            }
+
             VStack(alignment: .trailing, spacing: 8) {
                 Button {
                     state.expanded.toggle()
@@ -542,16 +591,17 @@ struct OverlayRoot: View {
                         // iPhone only: cap the keyboard so the emulator
                         // stays visible. iPad keeps its full-size keys
                         // unconditionally (maxHeight stays .infinity).
-                        AmigaKeyboardView(maxHeight: UIDevice.current.userInterfaceIdiom == .phone
-                                          ? geo.size.height * 0.48 : .infinity)
+                        // Duo tabletop pose: the whole lower half.
+                        AmigaKeyboardView(maxHeight: keyboardMaxHeight(geo))
                             .interactiveArea("keyboard")
                             // Report the strip the keyboard occupies so the
                             // core lays the picture out above it instead of
                             // underneath (the r/amiga portrait request).
                             // The measurement may repeat on any layout pass.
                             .background(GeometryReader { kb -> Color in
-                                let frac = state.keyboardOverlayStyle ? 0
-                                    : (geo.size.height - kb.frame(in: .global).minY)
+                                // Raw coverage; applyPictureInset decides
+                                // whether it applies (style, fold).
+                                let frac = (geo.size.height - kb.frame(in: .global).minY)
                                       / max(geo.size.height, 1)
                                 // Its OWN height, not a screen-minus-origin
                                 // subtraction: geo is safe-area-inset while
@@ -567,7 +617,8 @@ struct OverlayRoot: View {
                                     // stays laid out above a keyboard that
                                     // is not there — permanent black band.
                                     guard state.showKeyboard else { return }
-                                    ipaduae_set_bottom_inset(Float(max(0, min(0.7, frac))))
+                                    state.keyboardInset = frac
+                                    state.applyPictureInset()
                                     let newHeight = max(0, h)
                                     // Publishing an equal value schedules the
                                     // next layout pass and keeps the loop alive.
@@ -584,10 +635,13 @@ struct OverlayRoot: View {
                 }
                 .opacity(state.overlayOpacity)
                 .onDisappear {
-                    ipaduae_set_bottom_inset(0)
+                    // showKeyboard is already false here, so this falls
+                    // back to the fold inset in tabletop pose, else 0.
+                    state.keyboardInset = 0
                     if state.keyboardHeight != 0 {
                         state.keyboardHeight = 0
                     }
+                    state.applyPictureInset()
                 }
             }
 
@@ -622,6 +676,51 @@ struct OverlayRoot: View {
             }
         }
         .tint(.red)
+        .onChange(of: state.keyboardOverlayStyle) {
+            state.applyPictureInset()
+        }
+    }
+}
+
+/// iPhone Duo: reports a horizontal fold (laptop/tabletop pose) to
+/// OverlayState, which then keeps the picture above it and the keyboard
+/// below. Full-window, invisible, never hit-tested (it registers no
+/// interactiveArea, so PassthroughWindow lets touches through).
+///
+@available(iOS 27.1, *)
+private struct FoldObserver: View {
+    @State private var hingeStatus: DeviceHinge.Status?
+
+    var body: some View {
+        GeometryReader { geo -> Color in
+            let origin = geo.frame(in: .global).origin
+            let fold = horizontalFold(geo)?.offsetBy(dx: origin.x, dy: origin.y)
+            let h = geo.size.height
+            DispatchQueue.main.async {
+                OverlayState.shared.setTabletopFold(fold, windowHeight: h)
+            }
+            return Color.clear
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onHingeChange { _, context in
+            // Re-read the reserved regions when posture changes at the same
+            // window size. Ignore angle updates within the same posture.
+            let status = context.hinge?.status
+            if hingeStatus != status {
+                hingeStatus = status
+            }
+        }
+    }
+
+    /// The active fold, if it runs horizontally, in `geo`'s local space.
+    private func horizontalFold(_ geo: GeometryProxy) -> CGRect? {
+        guard hingeStatus == nil || hingeStatus == .partiallyOpen else { return nil }
+        // The default query returns active divisions. Only a horizontal
+        // division has an upper area for the picture and a lower area for input.
+        return geo.reservedRegions(kind: .division)
+            .map(\.frame)
+            .first { $0.width > $0.height }
     }
 }
 
