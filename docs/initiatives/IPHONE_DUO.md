@@ -24,7 +24,7 @@ Branch `duo-support` starts at `a09511c`. The keyboard performance fix
 
 ## 0.8.0 verification, 2026-12-09
 
-Build 20261209.1 compiled for the iPhone Duo simulator in Debug and for
+Build 20261209 compiled for the iPhone Duo simulator in Debug and for
 iOS devices in unsigned Release with Xcode 27.2. The minimum OS is 17.0.
 The fold geometry assertions and Wacom host serial test passed. The
 WinUAE patch applied to a clean copy of its pinned source and matched the

@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.0 — build 20261209.1 (draft)
+## 0.8.0 — build 20261209 (draft)
 
 en-US What's New, draft:
 
