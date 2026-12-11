@@ -37,7 +37,8 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   bar). `prefersHomeIndicatorAutoHidden` is set there too, but the
   simulator showed the indicator in every variant, including SDL's own
   `SDL_IOS_HIDE_HOME_INDICATOR=1`: unverified until a device shows it.
-- [ ] **Power modes**: held at the WinUAE question, see *Power modes*.
+- [x] **Power modes**: Original / 2× / Maximum, Low Power Mode hold,
+  Display Sync next to the speed. Numbers under *Power modes*.
 - [ ] Not checked: real Device Hub book/closed postures and the Duo outer
   display (no GUI control from the CLI session; tabletop was seen through
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
@@ -1799,7 +1800,58 @@ no Pencil) would have to be reworked.
 
 ## Power / energy
 
-- [ ] **Power modes** — replace the binary Speed toggle: Performance
+- [x] **Power modes — speed steps Original / 2× / Maximum, built 2026-12-11
+  on `duo-followups` for 0.8.1** (Thomas chose the steps after the WinUAE
+  finding below). `ConfigStore.Machine.speed` replaces `maxSpeed`:
+  Original = `cpu_speed=real`, 2× = `real` + `cpu_throttle=1000.0`,
+  Maximum = `cpu_speed=max`. Old configs need no migration: they carry only
+  `cpu_speed`, read as max → Maximum, real → Original. Display Sync sits
+  next to the speed picker in Machine and applies live. **Low Power Mode**
+  (`LowPowerSpeed.swift`) holds a faster step at Original through
+  `ipaduae_set_cpu_speed_step` (changed_prefs, no restart) and goes back
+  when it ends; it re-asserts every 2 s while holding, because a config
+  restart reloads the configured step. The main menu says
+  "Speed: Original (Low Power Mode)". Never written to the config:
+  checked by md5 in the simulator, with a DEBUG-only stand-in for Low Power
+  Mode (`notifyutil -p de.amiga-imager.uae.toggleLowPower`); the real iOS
+  switch and the re-assert after a restart are untested.
+
+  > **Measured 2026-12-11, simulator on an M1 Max Mac** (iPad 27 QA
+  > simulator, Kickstart 3.2, CPU keys exactly as `writeMachine` writes
+  > them, `cpu_idle=0`). Guest: amibench 2.0 `int` phase, reps per emulated
+  > second, three runs each; it boots its own disk, so "busy" is amibench
+  > running and "idle" the CLI prompt after it. Workbench idle is the QA
+  > system image on the 68040 without MMU. Host CPU = `top` on the Amigo
+  > process, % of one core, 2 s samples over ~20 s.
+  >
+  > | Step | 68040 int/s | 68040+MMU int/s | 68020 int/s | Host CPU busy (040 / 040+MMU / 020) | Host CPU idle CLI (040) | Host CPU Workbench idle (040) |
+  > |---|---|---|---|---|---|---|
+  > | Original | 370,370 | 740,741 | 184,000 | 34 / 105* / 31 % | 30 % | 33 % |
+  > | 2× | 740,741 | 1,488,372 | 370,370 | 53 / 87 / 37 % | 33 % | 34 % |
+  > | Maximum | ~7.5 M | ~4.15 M | ~3.27 M | 109 / 109 / 109 % | 110 % | 113 % |
+  > | Maximum + Display Sync | ~7.9 M | — | — | 109 % | 113 % | 113 % |
+  >
+  > - **2× is exactly 2.00× Original on all three CPUs**, and idles like
+  >   Original: ~33 % against Maximum's 110–113 % at an idle Workbench.
+  >   That is the heat difference Mirco feels.
+  > - Maximum pegs a host core even with the guest idle, as predicted
+  >   (`cpu_idle=0`). In the simulator, Display Sync did not change that.
+  >   The ~1/3 saving it gave in August was measured on the M4 iPad, where
+  >   the display actually paces frames. Device test outstanding.
+  > - With MMU, Original is twice no-MMU Original (740k against 370k): the
+  >   128-step mask rounds the MMU base multiplier 341 down to 256. That is
+  >   WinUAE's own behaviour, unchanged by this work.
+  > - *The 105 % busy for 040+MMU Original is out of line with its 2× run
+  >   (87 %); the sample window includes the last seconds of boot. Treat
+  >   the "busy" column as noisy and the idle columns as the clean ones.
+  > - **Trap found while measuring:** a config without `cycle_exact` lines
+  >   (the QA image's) runs the 68040 `~cycle-exact`, where WinUAE ignores
+  >   both `cpu_speed` and `cpu_throttle`: every step scored identically
+  >   (740,741). Machines written by the Machine panel set `cycle_exact=false`
+  >   for 020+, so this only bites hand-made or imported configs; the speed
+  >   picker would silently do nothing there.
+
+  Original entry: replace the binary Speed toggle: Performance
   (today's cpu max + vsync off), Balanced (cpu max + vsync on, ~1/3
   energy cut — measured 38% thread-block; proposed default), Authentic
   (m68k_speed=0 real pacing + vsync on — longest battery AND correct
@@ -1825,7 +1877,7 @@ no Pencil) would have to be reworked.
   > `docs/FINDINGS-2026-08-19.md` §7.
 
   > **2× / 3× steps: what WinUAE offers, read 2026-12-11 (Mirco asked for
-  > in-between speeds; heat on his Duo at Maximum). Held, not built.**
+  > in-between speeds; heat on his Duo at Maximum).**
   > The key is `cpu_throttle` (`m68k_speed_throttle`, float, `cfgfile.cpp`
   > 6574), WinUAE's own CPU speed slider (`win32gui.cpp` 13739: slider × 100,
   > range −9…+50 in approximate mode, −9…0 in fastest mode). It means two
@@ -1855,8 +1907,8 @@ no Pencil) would have to be reworked.
   >   bounds heat directly, but the guest speed it gives depends on the
   >   host, so it cannot be labelled "2×".
   >
-  > Options reported to Thomas, none chosen: (a) ship Original / 2× /
-  > Maximum: 2× is clean on every non-68000 CPU; (b) a core patch making
+  > Options reported to Thomas; **he chose (a)** the same day: (a) ship
+  > Original / 2× / Maximum: 2× is clean on every non-68000 CPU; (b) a core patch making
   > `cycles_mult` finer (drop the mask or raise `CYCLES_DIV`), which is
   > inventing, and why the mask exists is unknown; (c) host-capped steps
   > ("Maximum, half power") via the negative throttle. Code reading only:

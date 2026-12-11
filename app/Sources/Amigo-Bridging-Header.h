@@ -37,3 +37,5 @@ void ipaduae_open_debug_log(const char *path);
 void ipaduae_set_floppy_speed(int speed);
 int ipaduae_floppy_speed(void);
 const char *ipaduae_floppy_name(int drive);
+void ipaduae_set_cpu_speed_step(int step);
+int ipaduae_cpu_speed_step(void);

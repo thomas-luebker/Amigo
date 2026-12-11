@@ -364,6 +364,7 @@ enum ConfigStore {
         set("quickstart", "cd32,0")
         // Console games need authentic pacing, not a pegged host core.
         set("cpu_speed", "real")
+        removeAll("cpu_throttle")
         restart()
     }
 
@@ -439,6 +440,9 @@ enum ConfigStore {
     private static func restart() {
         NSLog("iPadUAE: restarting with config %@", configURL.path)
         ipaduae_restart_with_config(configURL.path)
+        // The new config may carry a different speed step; Low Power Mode
+        // decides again (and keeps re-asserting while it holds).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { LowPowerSpeed.shared.update() }
     }
 
     // MARK: Machine configuration (CPU / RAM / RTG / network)
@@ -452,12 +456,28 @@ enum ConfigStore {
         var rtgMB: Int        // 0, 8, 16, 32
         var network: Bool     // bsdsocket_emu
         var mmu: Bool = false // emulate the 68030/040/060 MMU
-        // cpu_speed max vs real. Maximum spends every spare host cycle on
-        // extra guest CPU speed — a permanently pegged core (~2.4x the
-        // battery drain of Original, measured). Original paces like real
-        // hardware and lets the host sleep. 68000 is cycle-exact and always
-        // paces originally regardless of this flag.
-        var maxSpeed: Bool = false
+        var speed: Speed = .original
+
+        /// CPU speed step. Maximum spends every spare host cycle on extra
+        /// guest CPU speed: a permanently pegged core (~2.4x the battery
+        /// drain of Original, measured). Original paces like real hardware
+        /// and lets the host sleep; 2x is twice that, paced the same way.
+        /// A 68000 is cycle-exact and always runs at Original. Config keys:
+        /// Original = cpu_speed=real, 2x = real + cpu_throttle=1000,
+        /// Maximum = cpu_speed=max. There is no 3x: WinUAE rounds the cycle
+        /// multiplier to steps of 128, so a 3x throttle lands on 2x or 4x
+        /// depending on the CPU (docs/BACKLOG.md, Power modes).
+        enum Speed: Int, CaseIterable {
+            case original = 0, double = 1, maximum = 2
+
+            var label: String {
+                switch self {
+                case .original: "Original"
+                case .double: "2×"
+                case .maximum: "Maximum"
+                }
+            }
+        }
 
         static let a500 = Machine(chipset: "ecs_agnus", cpu: 68000, chipHalfMB: 2,
                                   fastMB: 0, z3MB: 0, rtgMB: 0, network: false)
@@ -465,10 +485,10 @@ enum ConfigStore {
                                    fastMB: 8, z3MB: 0, rtgMB: 0, network: false)
         static let turbo = Machine(chipset: "aga", cpu: 68060, chipHalfMB: 4,
                                    fastMB: 8, z3MB: 64, rtgMB: 0, network: false, mmu: true,
-                                   maxSpeed: true)
+                                   speed: .maximum)
         static let rtgStation = Machine(chipset: "aga", cpu: 68040, chipHalfMB: 4,
                                         fastMB: 8, z3MB: 128, rtgMB: 16, network: true, mmu: true,
-                                        maxSpeed: true)
+                                        speed: .maximum)
     }
 
     static func currentMachine() -> Machine {
@@ -484,7 +504,16 @@ enum ConfigStore {
             rtgMB: min(intVal("gfxcard_size", 0), maxRTGMegabytes),
             network: currentValue("bsdsocket_emu") == "true",
             mmu: (currentValue("mmu_model").flatMap { Int($0) } ?? 0) > 0,
-            maxSpeed: (currentValue("cpu_speed") ?? "max") == "max")
+            speed: currentSpeed)
+    }
+
+    /// The configured speed step. Configs from 0.8.0 and earlier carry only
+    /// cpu_speed (max/real) and map onto Maximum/Original unchanged; a
+    /// missing cpu_speed is WinUAE's default here, max.
+    static var currentSpeed: Machine.Speed {
+        if (currentValue("cpu_speed") ?? "max") == "max" { return .maximum }
+        let throttle = currentValue("cpu_throttle").flatMap { Double($0) } ?? 0
+        return throttle >= 500 ? .double : .original
     }
 
     static func apply(machine m: Machine) {
@@ -524,7 +553,12 @@ enum ConfigStore {
         let wants32bit = m.cpu >= 68030 || m.z3MB > 0 || m.rtgMB > 0
         set("cpu_24bit_addressing", wants32bit ? "false" : "true")
         set("cpu_compatible", m.cpu >= 68030 ? "false" : "true")
-        set("cpu_speed", m.maxSpeed ? "max" : "real")
+        set("cpu_speed", m.speed == .maximum ? "max" : "real")
+        if m.speed == .double {
+            set("cpu_throttle", "1000.0")
+        } else {
+            removeAll("cpu_throttle")
+        }
         set("cachesize", "0")  // no JIT on iOS
         // Interpreter throughput: accuracy features cost real speed with no
         // JIT available. Keep cycle-exactness for 68000 (game timing);

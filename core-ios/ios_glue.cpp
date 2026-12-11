@@ -582,3 +582,33 @@ extern "C" const char *ipaduae_floppy_name(int drive)
     const char *df = currprefs.floppyslots[drive].df;
     return (df && df[0]) ? df : NULL;
 }
+
+/* CPU speed step, applied live: newcpu.cpp picks up changed m68k_speed /
+ * m68k_speed_throttle at the next config check and recomputes the cycle
+ * multiplier, no restart. Used by the Low Power Mode override, which must
+ * never reach the config file. The machine's own step is written to the
+ * config by ConfigStore (cpu_speed + cpu_throttle) and applies on restart.
+ *   0 = Original  cpu_speed=real
+ *   1 = 2x        cpu_speed=real, cpu_throttle=1000: each instruction costs
+ *                 half the chip cycles, paced to real time like Original.
+ *                 Exact 2x on every 020+ CPU; 3x is not reachable because
+ *                 update_68k_cycles() rounds the multiplier to steps of 128
+ *                 (docs/BACKLOG.md, Power modes).
+ *   2 = Maximum   cpu_speed=max
+ * A 68000 runs cycle-exact, where WinUAE ignores both keys. */
+extern "C" void ipaduae_set_cpu_speed_step(int step)
+{
+    changed_prefs.m68k_speed = step == 2 ? -1 : 0;
+    changed_prefs.m68k_speed_throttle = step == 1 ? 1000.0f : 0.0f;
+    set_config_changed();
+    write_log(_T("iPadUAE speed: live step %d (cpu_speed %s, throttle %.0f)\n"), step,
+              step == 2 ? "max" : "real", changed_prefs.m68k_speed_throttle);
+}
+
+extern "C" int ipaduae_cpu_speed_step(void)
+{
+    if (currprefs.m68k_speed < 0) {
+        return 2;
+    }
+    return currprefs.m68k_speed_throttle >= 500.0f ? 1 : 0;
+}

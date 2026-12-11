@@ -9,6 +9,16 @@ struct MachinePanel: View {
     @State private var m = ConfigStore.currentMachine()
     private let initial = ConfigStore.currentMachine()
     @ObservedObject private var state = OverlayState.shared
+    @ObservedObject private var lowPower = LowPowerSpeed.shared
+
+    private var speedNote: String {
+        if m.cpu == 68000 { return "68000 runs cycle-exact — always original speed." }
+        switch m.speed {
+        case .original: return "Paces like real hardware — coolest and easiest on the battery."
+        case .double: return "Twice the original CPU speed, still paced to real time, so the device can rest."
+        case .maximum: return "Uses all available power for the fastest Amiga. Runs warm, even when the Amiga is idle."
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -57,15 +67,27 @@ struct MachinePanel: View {
                     }
 
                     Text("CPU Speed").font(.caption).foregroundStyle(.secondary)
-                    Picker("CPU Speed", selection: $m.maxSpeed) {
-                        Text("Original").tag(false)
-                        Text("Maximum").tag(true)
+                    Picker("CPU Speed", selection: $m.speed) {
+                        ForEach(ConfigStore.Machine.Speed.allCases, id: \.self) { step in
+                            Text(step.label).tag(step)
+                        }
                     }
                     .pickerStyle(.segmented)
                     .disabled(m.cpu == 68000)
-                    Text(m.cpu == 68000
-                         ? "68000 runs cycle-exact — always original speed."
-                         : "Original paces like real hardware — cooler and easier on the battery. Maximum uses all available power for the fastest Amiga.")
+                    Text(speedNote)
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if lowPower.holding {
+                        Text("Low Power Mode is on: running at Original until it ends. Your setting is kept.")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+
+                    // Next to the speed, not only under Display: Maximum with
+                    // sync on is the cool-but-fast combination. Applies live.
+                    Toggle("Display Sync", isOn: Binding(
+                        get: { state.vsync },
+                        set: { state.setVsync($0) }))
+                        .font(.subheadline)
+                    Text("Paces frames to the screen. Applies straight away — no restart. With Maximum, it lets the device rest between frames: still fast, and cooler.")
                         .font(.footnote).foregroundStyle(.secondary)
 
                     Text("Chipset").font(.caption).foregroundStyle(.secondary)

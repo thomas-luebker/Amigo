@@ -141,6 +141,7 @@ final class OverlayInstaller {
         // now, so pausing goes through pausemode from here on.
         ipaduae_mark_core_running()
         ImagerHandoff.checkInbox()
+        LowPowerSpeed.shared.start()
 
 
         // The overlay only installs once SDL's window (and thus video) is
@@ -278,6 +279,12 @@ final class OverlayState: ObservableObject {
     @Published var showLEDs = UserDefaults.standard.object(forKey: "showLEDs") as? Bool ?? true
     @Published var rtgAccel = UserDefaults.standard.object(forKey: "rtgAccel") as? Bool ?? false
     @Published var vsync = UserDefaults.standard.object(forKey: "vsync") as? Bool ?? false
+
+    func setVsync(_ on: Bool) {
+        vsync = on
+        UserDefaults.standard.set(on, forKey: "vsync")
+        ipaduae_set_vsync(on ? 1 : 0)
+    }
     /// iOS status bar (clock, battery) over the picture. Off by default:
     /// the emulator is a full-screen app. OverlayHostingController reads it.
     @Published var showStatusBar = UserDefaults.standard.bool(forKey: "showStatusBar") {
@@ -1403,6 +1410,22 @@ struct QuickDisk: View {
     }
 }
 
+/// "Speed: …" in the main menu. Says so when Low Power Mode is holding
+/// the CPU at Original, so a slower Amiga is never a mystery.
+private struct SpeedRow: View {
+    let action: () -> Void
+    @ObservedObject private var lowPower = LowPowerSpeed.shared
+
+    var body: some View {
+        let configured = ConfigStore.currentSpeed
+        MenuRow(icon: lowPower.holding ? "leaf" : "gauge.with.dots.needle.67percent",
+                title: lowPower.holding
+                    ? "Speed: Original (Low Power Mode)"
+                    : "Speed: \(configured.label)",
+                action: action)
+    }
+}
+
 struct ControlPanel: View {
     enum Submenu { case none, df0, df1, df2, df3, kickstart, harddrive, cdrom, machine, controller, configs, states, cloud, clipboard, display, inputs, help, about }
     @State private var submenu: Submenu = .none
@@ -1458,6 +1481,7 @@ struct ControlPanel: View {
             MenuRow(icon: "internaldrive", title: "Hard Drives…") { submenu = .harddrive }
             MenuRow(icon: "opticaldisc", title: "CD-ROM & CD32 Console…") { submenu = .cdrom }
             MenuRow(icon: "cpu", title: "Machine (CPU / RAM / RTG / Net)…") { submenu = .machine }
+            SpeedRow { submenu = .machine }
             // "Controller (CD32 pad)…" read as CD32-only: users asking for
             // gamepad support scanned right past it. CD32 mode lives inside
             // the panel; the row says what people are looking for.
@@ -1514,9 +1538,7 @@ struct DisplayPanel: View {
                     MenuRow(icon: "speedometer",
                             title: state.vsync ? "Display Sync: On (smooth)" : "Display Sync: Off (fast)",
                             active: state.vsync) {
-                        state.vsync.toggle()
-                        UserDefaults.standard.set(state.vsync, forKey: "vsync")
-                        ipaduae_set_vsync(state.vsync ? 1 : 0)
+                        state.setVsync(!state.vsync)
                     }
                     MenuRow(icon: state.rtgAccel ? "bolt.fill" : "bolt.slash",
                             title: state.rtgAccel ? "RTG Accel: On (fast)" : "RTG Accel: Off (correct >8-bit)",
