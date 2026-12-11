@@ -11,6 +11,38 @@ Planning home: the Obsidian vault (see ../CLAUDE.md) —
 `Amigo/Roadmap & Open Questions.md` for the long form. Kept in sync manually;
 this file is the repo-visible mirror.
 
+## 0.8.1 — Duo follow-ups, branch `duo-followups` (2026-12-11, not merged)
+
+Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
+
+- [x] **Tabletop: every control below the fold.** With
+  `foldLayout?.posture == .tabletop`, `OverlayRoot.tabletopControls` lays
+  out a strip at the top of the lower pane (picture fit and keyboard
+  toggles on the left, disk and gear on the right), using the same
+  `FoldLayout.inputPane` geometry as `FoldInputPane`. The clusters expand
+  sideways, the menu and the disk panel open downward over the keyboard,
+  one at a time, and are capped to the pane. The F-key bar and the numpad
+  move into the pane too, and `FoldInputPane.topReserve` keeps the keyboard
+  clear of the strip. The tabletop copies register their own `tt-`
+  interactive-area ids, so a posture change cannot delete the new copy's
+  rect from the old one's `onDisappear`. Book, flat, iPhone and iPad keep
+  the corner layout unchanged.
+- [x] **Status bar hidden.** `OverlayHostingController` (the overlay
+  window's root) overrides `prefersStatusBarHidden`. That window decides:
+  overriding it alone hides the bar (simulator). Setting *Display › Show
+  Status Bar*, UserDefaults `showStatusBar`, off by default. Layout line,
+  status bar off → on: iPad Air 11" `safe=0,0 …2320` → `0,64 …2256` (the
+  picture takes the freed 64 px); iPhone 17 and Duo inner display
+  unchanged (`safe` top 186 / 246 px is the sensor housing, not the status
+  bar). `prefersHomeIndicatorAutoHidden` is set there too, but the
+  simulator showed the indicator in every variant, including SDL's own
+  `SDL_IOS_HIDE_HOME_INDICATOR=1`: unverified until a device shows it.
+- [ ] **Power modes**: held at the WinUAE question, see *Power modes*.
+- [ ] Not checked: real Device Hub book/closed postures and the Duo outer
+  display (no GUI control from the CLI session; tabletop was seen through
+  Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
+  landscape on iPhone/iPad (no scripted rotation without Simulator.app).
+
 ## Issue #5 — portrait layout in landscape (2026-11-12): 0.7.8 bug, already fixed in 0.7.10
 
 GitHub #5 (mbirth, 2026-11-10, iPad mini A20 Pro, version not stated):
@@ -1791,6 +1823,45 @@ no Pencil) would have to be reworked.
   > container run `cpu_speed=max` with no `cpu_idle` line, so neither
   > ever idles the host while the guest sits in STOP.
   > `docs/FINDINGS-2026-08-19.md` §7.
+
+  > **2× / 3× steps: what WinUAE offers, read 2026-12-11 (Mirco asked for
+  > in-between speeds; heat on his Duo at Maximum). Held, not built.**
+  > The key is `cpu_throttle` (`m68k_speed_throttle`, float, `cfgfile.cpp`
+  > 6574), WinUAE's own CPU speed slider (`win32gui.cpp` 13739: slider × 100,
+  > range −9…+50 in approximate mode, −9…0 in fastest mode). It means two
+  > different things:
+  > - With `cpu_speed=real` (approximate, not cycle-exact) it scales the
+  >   cycle cost per instruction, `newcpu.cpp` 2149:
+  >   `cycles_mult = base * 1000 / (1000 + throttle)`. So `cpu_throttle=1000`
+  >   = 2× real speed and `2000` = 3×, paced to real time like Original. A
+  >   true capped multiple, exactly what was asked for.
+  > - **But** `newcpu.cpp` 2167 then rounds `cycles_mult` down to a multiple
+  >   of 128 (`&= ~0x7f`, minimum 0x80), out of `CYCLES_DIV` 8192. The bases
+  >   are small for 020+, so the steps are coarse:
+  >
+  >   | CPU (Amigo config) | base → masked | `1000` gives | `2000` gives |
+  >   |---|---|---|---|
+  >   | 68020/030, no MMU | 1024 | 512 = **2×** | 341→256 = **4×** |
+  >   | 68030 + MMU | 682→640 | 341→256 = 2.5× | 227→128 = 5× |
+  >   | 68040/060, no MMU | 512 | 256 = **2×** | 170→128 = **4×** |
+  >   | 68040/060 + MMU (Turbo, RTG presets) | 341→256 | 170→128 = **2×** | 113→128 = **2×** |
+  >   | 68000 (A500) | cycle-exact: throttle ignored (`!cpu_cycle_exact`) | — | — |
+  >
+  >   **3× exists on no CPU Amigo offers**, and on the 040/060+MMU presets,
+  >   the ones that ship with Maximum and run hot, 2× is the ceiling.
+  > - With `cpu_speed=max` a *negative* throttle caps the share of each
+  >   frame the host spends emulating the CPU (`custom.cpp` 4692:
+  >   `max = vstb * (1000 + throttle) / 1000`), e.g. `-500` = half. That
+  >   bounds heat directly, but the guest speed it gives depends on the
+  >   host, so it cannot be labelled "2×".
+  >
+  > Options reported to Thomas, none chosen: (a) ship Original / 2× /
+  > Maximum: 2× is clean on every non-68000 CPU; (b) a core patch making
+  > `cycles_mult` finer (drop the mask or raise `CYCLES_DIV`), which is
+  > inventing, and why the mask exists is unknown; (c) host-capped steps
+  > ("Maximum, half power") via the negative throttle. Code reading only:
+  > the table is arithmetic from the source, not yet confirmed with
+  > amibench in the guest, and no CPU % was measured.
 - [x] Idle throttle — landed in 8414a8e (vsync_isdone returns -2 when
   vsynced so the host actually idles).
 - [x] Skip present when the emulated framebuffer is unchanged — landed

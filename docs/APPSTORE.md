@@ -113,6 +113,45 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
+## 0.8.1 — draft, branch duo-followups (not built, not uploaded)
+
+Mirco's three follow-ups from 0.8.0 on his iPhone Duo. Two of them are in:
+tabletop controls below the fold, and full screen without the status bar.
+The third, power modes (2× and 3× speed steps), is held: WinUAE cannot
+make 3× on any CPU Amigo offers (see `docs/BACKLOG.md` → *Power modes*),
+and the texts below say nothing about it until that is decided. Only the
+• lines are pushed by `scripts/asc-push-metadata.py`.
+
+en-US What's New, draft:
+
+    • iPhone Duo, tabletop posture: every control now sits below the fold, next to the keyboard and joystick. The upper half shows only the Amiga picture.
+    • Full screen: the status bar (clock, battery) is hidden while the Amiga runs. Want the clock back? Menu › Display › Show Status Bar.
+
+de-DE What's New, draft:
+
+    • iPhone Duo im Tischmodus: Alle Bedienelemente liegen jetzt unterhalb des Falzes, neben Tastatur und Joystick. Die obere Hälfte zeigt nur noch das Amiga-Bild.
+    • Vollbild: Die Statusleiste (Uhrzeit, Akku) ist ausgeblendet, solange der Amiga läuft. Wer die Uhr zurück möchte: Menü › Display › Show Status Bar.
+
+TestFlight (What to Test), for Mirco on the iPhone Duo:
+
+    Tabletop (half open, flat on the table): the upper half should show only
+    the Amiga picture. The display, keyboard, disk and gear buttons are in a
+    row just below the fold. Check that:
+    1. Nothing sits on the upper half or on the fold, with the keyboard
+       showing, with only the joystick showing, and with both hidden.
+    2. The gear menu and the disk panel open downward over the keyboard, and
+       everything in them can be reached (the menu scrolls).
+    3. A long press on the keyboard or picture button opens its extra
+       buttons to the right; the F-key bar and the numpad also stay in the
+       lower half.
+    4. Touches on the picture still reach the Amiga everywhere outside the
+       buttons.
+    Full screen: no clock or battery at the top, on the outer and the inner
+    display, in every posture. Menu › Display › Show Status Bar brings them
+    back. With the status bar off, does the picture use the extra room, and
+    does the home indicator fade out after a few seconds?
+    Book and flat should look exactly like 0.8.0.
+
 ## 0.8.0 — build 20261210 (submitted for review 2026-12-10)
 
 Covers everything since the live 0.7.8. 0.7.10 was never submitted (its

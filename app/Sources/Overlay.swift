@@ -67,9 +67,27 @@ extension View {
     }
 }
 
+/// Root controller of the overlay window. The overlay window sits above
+/// SDL's, and iOS asks this controller about the status bar: overriding
+/// prefersStatusBarHidden here alone hides it (simulator, 2026-12-11; SDL's
+/// controller unchanged). The home indicator could not be settled in the
+/// simulator (it stayed visible with this override and with SDL's own
+/// SDL_IOS_HIDE_HOME_INDICATOR=1 alike), so it is requested here, where
+/// iOS takes the status bar answer from. Screen-edge gesture deferral is
+/// left to SDL's controller, as before.
+final class OverlayHostingController: UIHostingController<OverlayRoot> {
+    override var prefersStatusBarHidden: Bool { !OverlayState.shared.showStatusBar }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+}
+
 final class OverlayInstaller {
     static let shared = OverlayInstaller()
     private var overlayWindow: PassthroughWindow?
+
+    func statusBarPreferenceChanged() {
+        overlayWindow?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+    }
 
     func installWhenReady() {
         guard overlayWindow == nil else { return }
@@ -86,13 +104,15 @@ final class OverlayInstaller {
         ipaduae_set_rtg_accel(OverlayState.shared.rtgAccel ? 1 : 0)
         ipaduae_set_vsync(OverlayState.shared.vsync ? 1 : 0)
         ipaduae_set_external_display(OverlayState.shared.externalDisplay ? 1 : 0)
-        let host = UIHostingController(rootView: OverlayRoot { _ in })
+        let host = OverlayHostingController(rootView: OverlayRoot { _ in })
         host.view.backgroundColor = .clear
         let window = PassthroughWindow(windowScene: scene)
         window.rootViewController = host
         window.windowLevel = .alert
         window.isHidden = false
         overlayWindow = window
+        host.setNeedsStatusBarAppearanceUpdate()
+        host.setNeedsUpdateOfHomeIndicatorAutoHidden()
         PencilHoverDriver.shared.install(on: scene)
         installAutosave()
         installDebugHooks()
@@ -258,6 +278,14 @@ final class OverlayState: ObservableObject {
     @Published var showLEDs = UserDefaults.standard.object(forKey: "showLEDs") as? Bool ?? true
     @Published var rtgAccel = UserDefaults.standard.object(forKey: "rtgAccel") as? Bool ?? false
     @Published var vsync = UserDefaults.standard.object(forKey: "vsync") as? Bool ?? false
+    /// iOS status bar (clock, battery) over the picture. Off by default:
+    /// the emulator is a full-screen app. OverlayHostingController reads it.
+    @Published var showStatusBar = UserDefaults.standard.bool(forKey: "showStatusBar") {
+        didSet {
+            UserDefaults.standard.set(showStatusBar, forKey: "showStatusBar")
+            OverlayInstaller.shared.statusBarPreferenceChanged()
+        }
+    }
     @Published var tabletMode = ConfigStore.tabletMode
     @Published var penPressure = ConfigStore.penPressure
     @Published var serialTablet = ConfigStore.serialTablet
@@ -497,116 +525,223 @@ struct OverlayRoot: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
     }
 
+    /// The menu button. `id` keeps the corner and tabletop copies apart in
+    /// interactiveRects: when the posture changes, the old copy's
+    /// onDisappear must not remove the new copy's rect.
+    private func gearButton(id: String) -> some View {
+        Button {
+            state.expanded.toggle()
+            state.dismissFirstRunHint()
+            state.dismissRecoveryNotice()
+            NSLog("iPadUAE overlay: menu %@", expanded ? "opened" : "closed")
+            wake()
+        } label: {
+            Image(systemName: expanded ? "xmark" : "gearshape.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 40, height: 40)
+                .background((expanded ? Color.red.opacity(0.7)
+                                     : Color.black.opacity(0.35)), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        // Stay fully visible (skip the idle fade) while the
+        // first-run hint is pointing at this exact button.
+        .opacity(expanded ? 1.0 : (faded && !state.showFirstRunHint ? 0.18 : 0.85))
+        .interactiveArea(id)
+        .onAppear(perform: wake)
+    }
+
+    /// First-run hint, recovery notice, import notice — shown under the gear.
+    @ViewBuilder private var notices: some View {
+        if state.showFirstRunHint && !expanded {
+            HStack(spacing: 6) {
+                Text("Tap here to add a disk or hard drive")
+                    .font(.footnote.weight(.medium))
+                Image(systemName: "arrow.turn.right.up")
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+            .shadow(radius: 6)
+            .transition(.opacity)
+        }
+
+        if state.showRecoveryNotice && !expanded {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.uturn.backward.circle")
+                Text("Undid the last machine/disk change —\nthe app couldn't start with it")
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.leading)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.orange.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
+            .shadow(radius: 6)
+            .transition(.opacity)
+        }
+
+        if let notice = state.importNotice, !expanded {
+            HStack(spacing: 6) {
+                Image(systemName: "tray.and.arrow.down.fill")
+                Text(notice).font(.footnote.weight(.medium))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
+            .shadow(radius: 6)
+            .transition(.opacity)
+        }
+    }
+
+    /// Tabletop strip: one row of 40 pt buttons at the top of the lower
+    /// pane, plus the gap to what lies below it.
+    static let tabletopStripHeight: CGFloat = 48
+
+    /// Height the tabletop controls take at the top of the lower pane, so
+    /// FoldInputPane keeps the keyboard and joystick below them.
+    private func tabletopReserve(fold: FoldLayout) -> CGFloat {
+        guard state.showFKeys else { return Self.tabletopStripHeight }
+        let compact = fold.window.width < 620
+        // FunctionKeyBar: 38 pt keys, 5 pt row gap, 6 pt padding.
+        let fkeys: CGFloat = compact ? 2 * 38 + 5 + 12 : 38 + 12
+        return Self.tabletopStripHeight + fkeys + 8
+    }
+
+    /// Every overlay control in tabletop posture, laid out in the lower
+    /// pane with the same fold geometry FoldInputPane uses: the strip
+    /// (display, keyboard toggles | disk, gear) at its top, panels opening
+    /// downward from it, the F-key bar under it and the numpad in its
+    /// bottom-right corner. Nothing is drawn above the crease, also with
+    /// the keyboard and joystick hidden.
+    private func tabletopControls(fold: FoldLayout) -> some View {
+        GeometryReader { geo in
+            let safeArea = geo.frame(in: .global)
+            let pane = fold.inputPane(in: safeArea)
+            // Room below the strip, inside the pane's vertical padding.
+            let below = max(80, pane.height - 16 - Self.tabletopStripHeight)
+            if !pane.isEmpty {
+                ZStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 8) {
+                        QuickDisplay(faded: faded, wake: wake, inline: true)
+                        QuickControls(faded: faded, wake: wake, inline: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if state.showFKeys {
+                        FunctionKeyBar(compact: fold.window.width < 620)
+                            .interactiveArea("tt-fkeys")
+                            .opacity(state.overlayOpacity)
+                            .padding(.top, Self.tabletopStripHeight)
+                    }
+
+                    if state.showNumpad {
+                        NumpadView()
+                            .interactiveArea("tt-numpad")
+                            .opacity(state.overlayOpacity)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                                   alignment: .bottomTrailing)
+                    }
+
+                    // Last, so the open menu and disk panel draw over the rest.
+                    HStack(alignment: .top, spacing: 8) {
+                        QuickDisk(faded: faded, wake: wake, inlinePanelHeight: below)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            gearButton(id: "tt-gear")
+                            notices
+                            if expanded {
+                                ControlPanel()
+                                    .frame(width: min(352, pane.width - 24 - 48))
+                                    .frame(maxHeight: below)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                                    .shadow(radius: 8)
+                                    .interactiveArea("tt-panel")
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(width: pane.width, height: pane.height, alignment: .top)
+                .offset(x: pane.minX - safeArea.minX, y: pane.minY - safeArea.minY)
+            }
+        }
+        // Side by side, menu and disk panel would not fit the pane: one at
+        // a time.
+        .onChange(of: state.expanded) {
+            if state.expanded { state.diskExpanded = false }
+        }
+        .onChange(of: state.diskExpanded) {
+            if state.diskExpanded { state.expanded = false }
+        }
+    }
+
     private var bookTrailingInset: CGFloat {
         guard let fold = state.foldLayout, fold.posture == .book else { return 0 }
         return fold.window.maxX - fold.crease.minX
     }
 
     var body: some View {
+        // Tabletop: the upper half is only the Amiga picture. Every control
+        // moves into the lower pane (tabletopControls), next to the
+        // keyboard and joystick, instead of its usual corner.
+        let tabletop = state.foldLayout?.posture == .tabletop
         ZStack {
             if #available(iOS 27.1, *) {
                 FoldObserver()
             }
 
-            VStack(alignment: .trailing, spacing: 8) {
-                Button {
-                    state.expanded.toggle()
-                    state.dismissFirstRunHint()
-                    state.dismissRecoveryNotice()
-                    NSLog("iPadUAE overlay: menu %@", expanded ? "opened" : "closed")
-                    wake()
-                } label: {
-                    Image(systemName: expanded ? "xmark" : "gearshape.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .frame(width: 40, height: 40)
-                        .background((expanded ? Color.red.opacity(0.7)
-                                             : Color.black.opacity(0.35)), in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                // Stay fully visible (skip the idle fade) while the
-                // first-run hint is pointing at this exact button.
-                .opacity(expanded ? 1.0 : (faded && !state.showFirstRunHint ? 0.18 : 0.85))
-                .interactiveArea("gear")
-                .onAppear(perform: wake)
+            if !tabletop {
+                VStack(alignment: .trailing, spacing: 8) {
+                    gearButton(id: "gear")
 
+                    notices
 
-                if state.showFirstRunHint && !expanded {
-                    HStack(spacing: 6) {
-                        Text("Tap here to add a disk or hard drive")
-                            .font(.footnote.weight(.medium))
-                        Image(systemName: "arrow.turn.right.up")
+                    if expanded {
+                        ControlPanel()
+                            .frame(width: 352)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                            .shadow(radius: 8)
+                            .interactiveArea("panel")
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
-                    .shadow(radius: 6)
-                    .transition(.opacity)
+                    Spacer(minLength: 0)
                 }
-
-                if state.showRecoveryNotice && !expanded {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.uturn.backward.circle")
-                        Text("Undid the last machine/disk change —\nthe app couldn't start with it")
-                            .font(.footnote.weight(.medium))
-                            .multilineTextAlignment(.leading)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.orange.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
-                    .shadow(radius: 6)
-                    .transition(.opacity)
-                }
-
-                if let notice = state.importNotice, !expanded {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tray.and.arrow.down.fill")
-                        Text(notice).font(.footnote.weight(.medium))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                    .shadow(radius: 6)
-                    .transition(.opacity)
-                }
-
-                if expanded {
-                    ControlPanel()
-                        .frame(width: 352)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .shadow(radius: 8)
-                        .interactiveArea("panel")
-                }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                // Inset from the top-right corner so the gear/close button clears
+                // the rounded corner and is comfortably reachable (was flush in
+                // the corner, too tight on 11" iPads).
+                .padding(.top, 10)
+                .padding(.trailing, 18)
+                .padding(.bottom, 12)
+                // The menu must always draw (and hit-test) above the input
+                // overlays — a keyboard covering the open menu makes it unusable.
+                .zIndex(10)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            // Inset from the top-right corner so the gear/close button clears
-            // the rounded corner and is comfortably reachable (was flush in
-            // the corner, too tight on 11" iPads).
-            .padding(.top, 10)
-            .padding(.trailing, 18)
-            .padding(.bottom, 12)
-            // The menu must always draw (and hit-test) above the input
-            // overlays — a keyboard covering the open menu makes it unusable.
-            .zIndex(10)
 
             // Must draw and hit-test above the input overlays, same as the
             // menu — a keyboard covering its own toggle would be absurd.
-            QuickControls(faded: faded, wake: wake)
-                .zIndex(9)
-            QuickDisk(faded: faded, wake: wake)
-                .padding(.trailing, bookTrailingInset)
-                .zIndex(9)
-            QuickDisplay(faded: faded, wake: wake)
-                .zIndex(9)
+            if let fold = state.foldLayout, fold.posture == .tabletop {
+                tabletopControls(fold: fold)
+                    .zIndex(10)
+            } else {
+                QuickControls(faded: faded, wake: wake)
+                    .zIndex(9)
+                QuickDisk(faded: faded, wake: wake)
+                    .padding(.trailing, bookTrailingInset)
+                    .zIndex(9)
+                QuickDisplay(faded: faded, wake: wake)
+                    .zIndex(9)
+            }
 
             if let fold = state.foldLayout {
-                FoldInputPane(fold: fold, keyboard: state.showKeyboard, joystick: state.showJoystick)
+                FoldInputPane(fold: fold, keyboard: state.showKeyboard, joystick: state.showJoystick,
+                              topReserve: fold.posture == .tabletop
+                                  ? tabletopReserve(fold: fold) : 0)
                     .opacity(state.overlayOpacity)
             } else if state.showJoystick {
                 VStack {
@@ -675,7 +810,7 @@ struct OverlayRoot: View {
                 }
             }
 
-            if state.showNumpad {
+            if state.showNumpad && !tabletop {
                 VStack {
                     Spacer()
                     HStack {
@@ -693,7 +828,7 @@ struct OverlayRoot: View {
                 .opacity(state.overlayOpacity)
             }
 
-            if state.showFKeys {
+            if state.showFKeys && !tabletop {
                 VStack {
                     HStack {
                         Spacer()
@@ -719,6 +854,9 @@ private struct FoldInputPane: View {
     let fold: FoldLayout
     let keyboard: Bool
     let joystick: Bool
+    /// Tabletop: room kept free at the top of the pane for the controls
+    /// OverlayRoot puts there.
+    var topReserve: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -731,7 +869,7 @@ private struct FoldInputPane: View {
             if !pane.isEmpty {
                 VStack(spacing: spacing) {
                     if keyboard {
-                        AmigaKeyboardView(maxHeight: pane.height - 2 * padding - stickSpace,
+                        AmigaKeyboardView(maxHeight: pane.height - 2 * padding - stickSpace - topReserve,
                                           foldKeySpacing: pane.width < 420 ? 2 : 5)
                             .interactiveArea("keyboard")
                     }
@@ -851,55 +989,77 @@ struct QuickControls: View {
     @ObservedObject private var state = OverlayState.shared
     let faded: Bool
     let wake: () -> Void
+    /// Tabletop: laid out as a row in the lower pane by OverlayRoot.
+    var inline = false
 
     private var bottomPadding: CGFloat { overlayBottomClearance(state) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Spacer(minLength: 0)
-
-            if state.quickExpanded {
-                quickButton("number.square", on: state.showNumpad, id: "quick-numpad") {
-                    state.showNumpad.toggle()
-                }
-                quickButton("f.cursive", on: state.showFKeys, id: "quick-fkeys") {
-                    state.showFKeys.toggle()
-                }
-                quickButton("gamecontroller", on: state.showJoystick, id: "quick-joy") {
-                    state.showJoystick.toggle()
-                }
+        if inline {
+            // Tabletop strip: a row, expanding to the right, so nothing
+            // grows up across the crease.
+            HStack(spacing: 8) {
+                keyboardButton
+                if state.quickExpanded { extraButtons }
             }
+            .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Spacer(minLength: 0)
 
-            // Primary: one tap toggles the keyboard. Long press reveals
-            // the rest rather than adding a second permanent button.
-            Button {
-                state.showKeyboard.toggle()
-                wake()
-            } label: {
-                Image(systemName: state.showKeyboard ? "keyboard.chevron.compact.down" : "keyboard")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 40, height: 40)
-                    .background((state.showKeyboard ? Color.red.opacity(0.7)
-                                                    : Color.black.opacity(0.35)), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                    .contentShape(Circle())
+                if state.quickExpanded { extraButtons }
+
+                keyboardButton
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    withAnimation(.easeOut(duration: 0.15)) { state.quickExpanded.toggle() }
-                    wake()
-                }
-            )
-            .opacity(state.showKeyboard || state.quickExpanded ? 1.0 : (faded ? 0.18 : 0.85))
-            .interactiveArea("quick-keyboard")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .padding(.leading, 18)
+            .padding(.bottom, bottomPadding)
+            .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
+            .animation(.easeOut(duration: 0.2), value: state.showJoystick)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .padding(.leading, 18)
-        .padding(.bottom, bottomPadding)
-        .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
-        .animation(.easeOut(duration: 0.2), value: state.showJoystick)
+    }
+
+    /// interactiveRects key. The tabletop copy uses its own ids so the
+    /// corner copy's onDisappear cannot remove its rects on a posture change.
+    private func areaID(_ id: String) -> String { inline ? "tt-" + id : id }
+
+    @ViewBuilder private var extraButtons: some View {
+        quickButton("number.square", on: state.showNumpad, id: areaID("quick-numpad")) {
+            state.showNumpad.toggle()
+        }
+        quickButton("f.cursive", on: state.showFKeys, id: areaID("quick-fkeys")) {
+            state.showFKeys.toggle()
+        }
+        quickButton("gamecontroller", on: state.showJoystick, id: areaID("quick-joy")) {
+            state.showJoystick.toggle()
+        }
+    }
+
+    // Primary: one tap toggles the keyboard. Long press reveals
+    // the rest rather than adding a second permanent button.
+    private var keyboardButton: some View {
+        Button {
+            state.showKeyboard.toggle()
+            wake()
+        } label: {
+            Image(systemName: state.showKeyboard ? "keyboard.chevron.compact.down" : "keyboard")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 40, height: 40)
+                .background((state.showKeyboard ? Color.red.opacity(0.7)
+                                                : Color.black.opacity(0.35)), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                withAnimation(.easeOut(duration: 0.15)) { state.quickExpanded.toggle() }
+                wake()
+            }
+        )
+        .opacity(state.showKeyboard || state.quickExpanded ? 1.0 : (faded ? 0.18 : 0.85))
+        .interactiveArea(areaID("quick-keyboard"))
     }
 
     private func quickButton(_ icon: String, on: Bool, id: String,
@@ -918,7 +1078,7 @@ struct QuickControls: View {
         }
         .buttonStyle(.plain)
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .transition(.opacity.combined(with: .move(edge: inline ? .leading : .bottom)))
     }
 }
 
@@ -943,61 +1103,81 @@ struct QuickDisplay: View {
     @ObservedObject private var state = OverlayState.shared
     let faded: Bool
     let wake: () -> Void
+    /// Tabletop: laid out as a row in the lower pane by OverlayRoot.
+    var inline = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                state.togglePictureFit()
-                wake()
-            } label: {
-                Image(systemName: state.pictureFits ? "aspectratio" : "aspectratio.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 40, height: 40)
-                    .background((state.pictureFits ? Color.red.opacity(0.7)
-                                                 : Color.black.opacity(0.35)), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                    .contentShape(Circle())
+        if inline {
+            // Tabletop strip: a row, expanding to the right.
+            HStack(spacing: 8) {
+                fitButton
+                if state.quickDisplayExpanded { extraButtons }
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    withAnimation(.easeOut(duration: 0.15)) { state.quickDisplayExpanded.toggle() }
-                    wake()
-                }
-            )
-            .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? 0.18 : 0.85))
-            .interactiveArea("quick-display")
+            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                fitButton
 
-            if state.quickDisplayExpanded {
-                quickButton(state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
-                            on: state.fullscreenDisplay, id: "quick-fullscreen") {
-                    state.fullscreenDisplay.toggle()
-                    UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
-                    ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
-                }
-                quickButton(state.crtLevel > 0 ? "tv.fill" : "tv",
-                            on: state.crtLevel > 0, id: "quick-crt") {
-                    // Same 4-step cycle as the menu row; crtLevel's didSet
-                    // persists and pushes to the core.
-                    state.crtLevel = (state.crtLevel + 1) % 4
-                }
-                quickButton(state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1",
-                            on: state.showLEDs, id: "quick-leds") {
-                    state.showLEDs.toggle()
-                    UserDefaults.standard.set(state.showLEDs, forKey: "showLEDs")
-                    ipaduae_set_leds(state.showLEDs ? 1 : 0)
-                    ConfigStore.set("show_leds", state.showLEDs ? "true" : "false")
-                }
+                if state.quickDisplayExpanded { extraButtons }
+
+                Spacer(minLength: 0)
             }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.top, 10)
+            .padding(.leading, 18)
+            .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
+            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.top, 10)
-        .padding(.leading, 18)
-        .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
-        .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+    }
+
+    /// See QuickControls.areaID.
+    private func areaID(_ id: String) -> String { inline ? "tt-" + id : id }
+
+    private var fitButton: some View {
+        Button {
+            state.togglePictureFit()
+            wake()
+        } label: {
+            Image(systemName: state.pictureFits ? "aspectratio" : "aspectratio.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 40, height: 40)
+                .background((state.pictureFits ? Color.red.opacity(0.7)
+                                             : Color.black.opacity(0.35)), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                withAnimation(.easeOut(duration: 0.15)) { state.quickDisplayExpanded.toggle() }
+                wake()
+            }
+        )
+        .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? 0.18 : 0.85))
+        .interactiveArea(areaID("quick-display"))
+    }
+
+    @ViewBuilder private var extraButtons: some View {
+        quickButton(state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
+                    on: state.fullscreenDisplay, id: areaID("quick-fullscreen")) {
+            state.fullscreenDisplay.toggle()
+            UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
+            ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
+        }
+        quickButton(state.crtLevel > 0 ? "tv.fill" : "tv",
+                    on: state.crtLevel > 0, id: areaID("quick-crt")) {
+            // Same 4-step cycle as the menu row; crtLevel's didSet
+            // persists and pushes to the core.
+            state.crtLevel = (state.crtLevel + 1) % 4
+        }
+        quickButton(state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1",
+                    on: state.showLEDs, id: areaID("quick-leds")) {
+            state.showLEDs.toggle()
+            UserDefaults.standard.set(state.showLEDs, forKey: "showLEDs")
+            ipaduae_set_leds(state.showLEDs ? 1 : 0)
+            ConfigStore.set("show_leds", state.showLEDs ? "true" : "false")
+        }
     }
 
     private func quickButton(_ icon: String, on: Bool, id: String,
@@ -1016,7 +1196,7 @@ struct QuickDisplay: View {
         }
         .buttonStyle(.plain)
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(.opacity.combined(with: .move(edge: inline ? .leading : .top)))
     }
 }
 
@@ -1033,6 +1213,9 @@ struct QuickDisk: View {
     @ObservedObject private var state = OverlayState.shared
     let faded: Bool
     let wake: () -> Void
+    /// Tabletop: set by OverlayRoot to the room below the strip; the
+    /// button then lays out inline and the panel opens downward.
+    var inlinePanelHeight: CGFloat? = nil
 
     @State private var drive = 0
     @State private var showingCDs = false
@@ -1060,41 +1243,63 @@ struct QuickDisk: View {
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            Spacer(minLength: 0)
-
-            if state.diskExpanded {
-                panel
-                    .frame(width: 300)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                    .shadow(radius: 8)
-                    .interactiveArea("disk-panel")
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+        if let panelHeight = inlinePanelHeight {
+            // Tabletop: the button sits in the lower pane's strip and the
+            // panel opens downward, over the keyboard, never up across the
+            // crease. Its list is the flexible part and shrinks to fit.
+            VStack(alignment: .trailing, spacing: 8) {
+                diskButton
+                if state.diskExpanded {
+                    panel
+                        .frame(width: 300)
+                        .frame(maxHeight: panelHeight)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .shadow(radius: 8)
+                        .interactiveArea("tt-disk-panel")
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+        } else {
+            VStack(alignment: .trailing, spacing: 8) {
+                Spacer(minLength: 0)
 
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { state.diskExpanded.toggle() }
-                refresh += 1
-                wake()
-            } label: {
-                Image(systemName: state.diskExpanded ? "xmark" : "opticaldiscdrive")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 40, height: 40)
-                    .background((state.diskExpanded ? Color.red.opacity(0.7)
-                                                    : Color.black.opacity(0.35)), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                    .contentShape(Circle())
+                if state.diskExpanded {
+                    panel
+                        .frame(width: 300)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .shadow(radius: 8)
+                        .interactiveArea("disk-panel")
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+
+                diskButton
             }
-            .buttonStyle(.plain)
-            .opacity(state.diskExpanded ? 1.0 : (faded ? 0.18 : 0.85))
-            .interactiveArea("disk-button")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 18)
+            .padding(.bottom, overlayBottomClearance(state))
+            .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
+            .animation(.easeOut(duration: 0.2), value: state.showJoystick)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, 18)
-        .padding(.bottom, overlayBottomClearance(state))
-        .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
-        .animation(.easeOut(duration: 0.2), value: state.showJoystick)
+    }
+
+    private var diskButton: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { state.diskExpanded.toggle() }
+            refresh += 1
+            wake()
+        } label: {
+            Image(systemName: state.diskExpanded ? "xmark" : "opticaldiscdrive")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 40, height: 40)
+                .background((state.diskExpanded ? Color.red.opacity(0.7)
+                                                : Color.black.opacity(0.35)), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .opacity(state.diskExpanded ? 1.0 : (faded ? 0.18 : 0.85))
+        .interactiveArea(inlinePanelHeight == nil ? "disk-button" : "tt-disk-button")
     }
 
     private var panel: some View {
@@ -1327,6 +1532,11 @@ struct DisplayPanel: View {
                         UserDefaults.standard.set(state.showLEDs, forKey: "showLEDs")
                         ipaduae_set_leds(state.showLEDs ? 1 : 0)
                         ConfigStore.set("show_leds", state.showLEDs ? "true" : "false")
+                    }
+                    MenuRow(icon: state.showStatusBar ? "clock.fill" : "clock",
+                            title: state.showStatusBar ? "Show Status Bar: On" : "Show Status Bar: Off",
+                            active: state.showStatusBar) {
+                        state.showStatusBar.toggle()
                     }
                     MenuRow(icon: state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
                             title: state.fullscreenDisplay ? "Display: Fullscreen (corners may crop)" : "Display: Safe Area",
