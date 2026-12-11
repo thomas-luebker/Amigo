@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.1 — draft, branch duo-followups (not built, not uploaded)
+## 0.8.1 — build 20261211, branch duo-followups (bumped 2026-12-11; not archived, not uploaded)
 
 Mirco's three follow-ups from 0.8.0 on his iPhone Duo. Two of them are in:
 tabletop controls below the fold, and full screen without the status bar.
