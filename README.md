@@ -1,28 +1,24 @@
 # Amigo — Amiga Emulator
 
-**The classic Commodore Amiga on iPad, iPhone and Apple Silicon Macs.**
+**The classic Commodore Amiga on iPad, iPhone, Apple Vision Pro and Apple Silicon Macs.**
 A native port of [WinUAE](https://github.com/tonioni/WinUAE), free, without
 ads or accounts, and **GPL-2** like WinUAE itself.
 
 [**Download on the App Store**](https://apps.apple.com/app/id6792285150) ·
-[**Quick Start guide**](docs/QUICKSTART.md) ·
+[**Quickstart**](https://amigo.amiga-imager.com/quickstart/) ·
 [User guide](docs/USER_GUIDE.md) ·
 [Report a problem](https://github.com/thomas-luebker/Amigo/issues)
 
-**0.7.8 is on the App Store** (live 2026-10-08 —
-[release notes](https://github.com/thomas-luebker/Amigo/releases)).
+[Current release notes](https://amigo.amiga-imager.com/#release-notes) · [GitHub releases](https://github.com/thomas-luebker/Amigo/releases)
 
 ## First start
 
-Amigo boots the free AROS ROM on first launch, so there is nothing to set up
-to look around. To run real Amiga software you bring your own Kickstart ROM
-and disks; the app ships none. The three things that decide whether something
-runs are the **Kickstart**, the **machine** and the **media**, and the
-[Quick Start](docs/QUICKSTART.md) walks through each one, with one path each
-for floppy games, WHDLoad packs, Workbench and CD32, a table of which
-Kickstart file is which, and a symptom table for when the Amiga keeps showing
-the insert-disk hand. The same check is built in: *Controls & Help › Why
-won't it boot?* reads your setup and names the mismatch.
+Amigo starts with the included AROS ROM. The [Quickstart](docs/QUICKSTART.md)
+has separate paths for floppy games, hard-drive images and CD32. It also
+shows how to boot a Workbench image built with Amiga Imager.
+
+If a disk won't boot, open **Controls & Help → Why won't it boot?** in Amigo.
+The setup check reads the selected ROM, machine and media.
 
 ## What it does
 
