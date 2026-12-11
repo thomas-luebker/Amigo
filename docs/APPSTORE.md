@@ -113,19 +113,40 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.0 — build 20261209 (draft)
+## 0.8.0 — build 20261210 (submitted for review 2026-12-10)
+
+Covers everything since the live 0.7.8. 0.7.10 was never submitted (its
+review submission stayed a draft), so its changes are folded in here and
+its App Store Connect record became the 0.8.0 one. 20261210 is Xcode's
+renumbered re-upload of the 20261209 archive (commit 21c0594).
 
 en-US What's New, draft:
 
-    • On iPhone Duo in tabletop posture, the Amiga picture stays above the fold and the keyboard opens below it. The on-screen joystick and keyboard can share the lower pane.
-    • In book posture, the Amiga picture stays on the left and the touch keyboard and joystick use the right pane.
-    • Fixed a slowdown that could occur when the on-screen keyboard was open.
+    New in 0.8.0: iPhone Duo support.
+    • Tabletop posture: the Amiga picture stays above the fold, and the keyboard and joystick open below it, side by side if you use both.
+    • Book posture: the picture stays on the left, keyboard and joystick on the right.
+    • Fixed: Amigo could slow down a lot while the on-screen keyboard was open.
+    • Fixed: after turning the device to landscape, minimising Amigo or opening the menu, the picture could keep its portrait layout or end up squashed to one side, with the mouse pointer out of step.
+    • Ready for the upcoming iPad version of Amiga Imager: an image built there opens straight in Amigo, with the CPU, memory and RTG it was built for. Your previous setup is kept as "Before Amiga Imager image" in Configurations.
+    • While Amigo asks what to do with such an image, the Amiga waits instead of booting your previous setup behind the question.
+
+Promotional text, draft:
+
+    New in 0.8.0: iPhone Duo support. Picture above the fold, keyboard and joystick below. Plus a smoother on-screen keyboard and layout fixes.
 
 de-DE What's New, draft:
 
-    • Im Tischmodus des iPhone Duo bleibt das Amiga-Bild oberhalb des Falzes und die Tastatur öffnet sich darunter. Tastatur und Bildschirm-Joystick können gleichzeitig genutzt werden.
-    • Im Buchmodus bleibt das Amiga-Bild links. Bildschirmtastatur und Joystick liegen rechts.
-    • Ein Fehler wurde behoben, der Amigo bei geöffneter Bildschirmtastatur ausbremsen konnte.
+    Neu in 0.8.0: Unterstützung für das iPhone Duo.
+    • Tischmodus: Das Amiga-Bild bleibt oberhalb des Falzes, Tastatur und Joystick öffnen sich darunter, auch beide nebeneinander.
+    • Buchmodus: Das Bild bleibt links, Tastatur und Joystick liegen rechts.
+    • Behoben: Amigo konnte bei geöffneter Bildschirmtastatur stark ausgebremst werden.
+    • Behoben: Nach dem Drehen ins Querformat, dem Minimieren von Amigo oder dem Öffnen des Menüs konnte das Bild im Hochformat-Layout bleiben oder zur Seite gestaucht sein und der Mauszeiger nicht mehr stimmen.
+    • Vorbereitet für die kommende iPad-Version von Amiga Imager: Ein dort gebautes Image öffnet sich direkt in Amigo, mit der CPU, dem Speicher und der RTG-Grafik, für die es gebaut wurde. Dein bisheriges Setup bleibt unter „Before Amiga Imager image" in den Configurations erhalten.
+    • Während Amigo fragt, was mit so einem Image passieren soll, wartet der Amiga, statt im Hintergrund dein bisheriges Setup zu booten.
+
+de-DE promotional text, draft:
+
+    Neu in 0.8.0: Unterstützung für das iPhone Duo. Bild oberhalb des Falzes, Tastatur und Joystick darunter. Dazu eine flüssigere Bildschirmtastatur und Layout-Korrekturen.
 
 TestFlight (What to Test): In tabletop posture, dismiss the keyboard and
 enable the joystick. Reopen the keyboard and verify that both controls fit
