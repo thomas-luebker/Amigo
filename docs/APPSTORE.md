@@ -113,27 +113,55 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.1 — build 20261211, branch duo-followups (bumped 2026-12-11; not archived, not uploaded)
+## 0.8.2 — build 20261211, branch duo-followups (bumped 2026-12-11; Thomas uploads to TestFlight)
 
-Mirco's three follow-ups from 0.8.0 on his iPhone Duo: tabletop controls
-below the fold, full screen without the status bar, and speed steps
-against the heat. Speed is Original / 2× / Maximum. There is no 3×: WinUAE
-cannot make it on any CPU Amigo offers (`docs/BACKLOG.md` → *Power
-modes*). Only the • lines are pushed by `scripts/asc-push-metadata.py`.
+The speed steps Mirco asked for against the heat on his Duo: Original /
+2× / Maximum. No 3×: WinUAE cannot make it on any CPU Amigo offers
+(`docs/BACKLOG.md` → *Power modes*, with the measurements). The build
+also carries everything in 0.8.1 below, so the TestFlight text covers both.
 
 en-US What's New, draft:
 
-    • iPhone Duo, tabletop posture: every control now sits below the fold, next to the keyboard and joystick. The upper half shows only the Amiga picture.
-    • Full screen: the status bar (clock, battery) is hidden while the Amiga runs. Want the clock back? Menu › Display › Show Status Bar.
     • New CPU speed step: Original, 2× and Maximum (Menu › Machine). 2× doubles the speed of the Amiga's CPU and still lets your device rest between frames, so it stays far cooler than Maximum. Display Sync now sits right next to it.
     • Low Power Mode: while iOS saves power, Amigo runs at Original speed and goes back to your setting afterwards. The menu shows when this is happening.
 
 de-DE What's New, draft:
 
-    • iPhone Duo im Tischmodus: Alle Bedienelemente liegen jetzt unterhalb des Falzes, neben Tastatur und Joystick. Die obere Hälfte zeigt nur noch das Amiga-Bild.
-    • Vollbild: Die Statusleiste (Uhrzeit, Akku) ist ausgeblendet, solange der Amiga läuft. Wer die Uhr zurück möchte: Menü › Display › Show Status Bar.
     • Neue CPU-Geschwindigkeit: Original, 2× und Maximum (Menü › Machine). 2× verdoppelt das Tempo der Amiga-CPU und lässt dein Gerät zwischen den Bildern trotzdem ruhen – es bleibt deutlich kühler als bei Maximum. Display Sync liegt jetzt direkt daneben.
     • Stromsparmodus: Solange iOS Strom spart, läuft Amigo mit Original-Geschwindigkeit und kehrt danach zu deiner Einstellung zurück. Das Menü zeigt an, wenn das passiert.
+
+TestFlight (What to Test), for Mirco on the iPhone Duo. This build also
+has the 0.8.1 changes; test those as listed under 0.8.1 below.
+
+    Speed and heat (the reason for this build): Menu › Machine › CPU Speed
+    now has Original, 2× and Maximum, with Display Sync next to it. Please
+    play the same game or demo for ~15 minutes at each of Original, 2× and
+    Maximum, and tell us how warm the Duo gets and how much battery each
+    takes (Settings › Battery shows Amigo's share). Also try Maximum with
+    Display Sync on. Is 2× fast enough for what you run? Then turn on Low
+    Power Mode in Control Center: the main menu should say
+    "Speed: Original (Low Power Mode)" and the Amiga should slow down; turn
+    it off and your setting comes back. Machine › CPU Speed should still
+    show your own choice the whole time.
+
+## 0.8.1 — build 20261211 at `1f9d35b` (never archived or uploaded; superseded on the branch by 0.8.2)
+
+Mirco's first two follow-ups from 0.8.0 on his iPhone Duo: tabletop
+controls below the fold, and full screen without the status bar
+(code at `1f9d35b`). The third, the speed steps, became its own release,
+0.8.2, which carries all of this too. 0.8.1 was never archived or
+uploaded; if it is skipped, fold these bullets into 0.8.2's What's New.
+Only the • lines are pushed by `scripts/asc-push-metadata.py`.
+
+en-US What's New, draft:
+
+    • iPhone Duo, tabletop posture: every control now sits below the fold, next to the keyboard and joystick. The upper half shows only the Amiga picture.
+    • Full screen: the status bar (clock, battery) is hidden while the Amiga runs. Want the clock back? Menu › Display › Show Status Bar.
+
+de-DE What's New, draft:
+
+    • iPhone Duo im Tischmodus: Alle Bedienelemente liegen jetzt unterhalb des Falzes, neben Tastatur und Joystick. Die obere Hälfte zeigt nur noch das Amiga-Bild.
+    • Vollbild: Die Statusleiste (Uhrzeit, Akku) ist ausgeblendet, solange der Amiga läuft. Wer die Uhr zurück möchte: Menü › Display › Show Status Bar.
 
 TestFlight (What to Test), for Mirco on the iPhone Duo:
 
@@ -155,16 +183,6 @@ TestFlight (What to Test), for Mirco on the iPhone Duo:
     does the home indicator fade out after a few seconds?
     Book and flat should look exactly like 0.8.0.
 
-    Speed and heat (the reason for this build): Menu › Machine › CPU Speed
-    now has Original, 2× and Maximum, with Display Sync next to it. Please
-    play the same game or demo for ~15 minutes at each of Original, 2× and
-    Maximum, and tell us how warm the Duo gets and how much battery each
-    takes (Settings › Battery shows Amigo's share). Also try Maximum with
-    Display Sync on. Is 2× fast enough for what you run? Then turn on Low
-    Power Mode in Control Center: the main menu should say
-    "Speed: Original (Low Power Mode)" and the Amiga should slow down; turn
-    it off and your setting comes back. Machine › CPU Speed should still
-    show your own choice the whole time.
 
 ## 0.8.0 — build 20261210 (submitted for review 2026-12-10)
 
