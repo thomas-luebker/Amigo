@@ -9,7 +9,8 @@ ads or accounts, and **GPL-2** like WinUAE itself.
 [User guide](docs/USER_GUIDE.md) ·
 [Report a problem](https://github.com/thomas-luebker/Amigo/issues)
 
-[Current release notes](https://amigo.amiga-imager.com/#release-notes) · [GitHub releases](https://github.com/thomas-luebker/Amigo/releases)
+**0.8.0 is on the App Store** (live 2026-12-11 —
+[release notes](https://github.com/thomas-luebker/Amigo/releases)), with iPhone Duo support.
 
 ## First start
 
