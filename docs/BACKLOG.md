@@ -44,6 +44,30 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
+## 0.8.2 TestFlight feedback (Mirco, iPhone Duo, iOS 27.2.1)
+
+- [ ] **Crash on tapping the disk button, "sometimes"** (crash submission
+  2026-12-12 17:17 UTC, 0.8.2 20261211). **No crash log attached**: the
+  API's `crashLog` relationship returns 404. The 4 s uptime and the
+  466×678 pt screen (outer display) in the submission describe the
+  session that *sent* the feedback, the relaunch after the crash, so they
+  say nothing about the crash. Not reproduced: iPhone 17 simulator, 18
+  launches toggling the disk panel 6× in the first 1.5–4 s (new DEBUG
+  hook `notifyutil -p de.amiga-imager.uae.toggleDisk`), with and without
+  ADFs present and a disk inserted. The hook skips the real tap
+  (`PassthroughWindow.hitTest`, the button gesture), so that path is still
+  open. Next: the symbolicated report from Xcode › Organizer › Crashes
+  (0.8.2, 20261211), and from Mirco which display/posture, whether a disk
+  was in the drive, and whether it crashed on opening the panel or on
+  choosing a disk.
+- [ ] **Joystick and fire button sit too close to the bottom edge in
+  tabletop** (screenshot feedback 2026-12-11 on 0.8.1: "It's really better
+  now"). He asks for a customizable controller layout: move and resize the
+  stick and fire button, set their transparency, save the layout. Quick
+  part: lift `FoldInputPane`'s joystick off the bottom edge in tabletop.
+  The editor is a feature of its own; transparency already exists
+  (Input & Overlays opacity).
+
 ## Issue #5 — portrait layout in landscape (2026-11-12): 0.7.8 bug, already fixed in 0.7.10
 
 GitHub #5 (mbirth, 2026-11-10, iPad mini A20 Pro, version not stated):

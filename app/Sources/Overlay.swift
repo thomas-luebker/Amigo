@@ -193,6 +193,16 @@ final class OverlayInstaller {
             }
         }, name, nil, .deliverImmediately)
 
+        // Same idea for the disk panel (TestFlight 0.8.2: a crash reported
+        // on tapping the disk button shortly after launch).
+        let diskName = "de.amiga-imager.uae.toggleDisk" as CFString
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async {
+                NSLog("iPadUAE overlay: debug toggleDisk received")
+                withAnimation(.easeOut(duration: 0.15)) { OverlayState.shared.diskExpanded.toggle() }
+            }
+        }, diskName, nil, .deliverImmediately)
+
         let insertName = "de.amiga-imager.uae.insertFirstFloppy" as CFString
         CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
             DispatchQueue.main.async {
