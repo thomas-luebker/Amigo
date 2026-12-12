@@ -68,6 +68,19 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   The editor is a feature of its own; transparency already exists
   (Input & Overlays opacity).
 
+## Issue #9 — custom OS 3.2.3 setup on the Duo (mfilos, 2026-12-12, unanswered)
+
+ECS, 68040 + MMU, 64 MB, PAL 640×512 8 colours, no RTG (his A600 with an
+040). Four reports, none investigated yet:
+- [ ] Boot halts after LoadWB with **ReqAttack** running; fine once disabled.
+- [ ] identify.library reports the chipset as **"NearlyECS"**, not ECS.
+- [ ] **Workbench backdrops not shown** (they show in MultiView, in WinUAE
+  and on his A600).
+- [ ] **HippoPlayer sound a bit choppy.** Possibly the audio-queue
+  starvation fixed on `fix/rtg-aspect-snatcher-findings` (still unmerged),
+  or a 040+MMU guest running below 100 %.
+He offers SnoopDOS/Scout reports.
+
 ## Issue #5 — portrait layout in landscape (2026-11-12): 0.7.8 bug, already fixed in 0.7.10
 
 GitHub #5 (mbirth, 2026-11-10, iPad mini A20 Pro, version not stated):
