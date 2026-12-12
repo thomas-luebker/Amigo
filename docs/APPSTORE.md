@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.2 — build 20261211, branch duo-followups (bumped 2026-12-11; Thomas uploads to TestFlight)
+## 0.8.2 — build 20261211 from `9e1e645` (branch duo-followups), on TestFlight (uploaded 2026-12-11 06:32 PST, VALID)
 
 The speed steps Mirco asked for against the heat on his Duo: Original /
 2× / Maximum. No 3×: WinUAE cannot make it on any CPU Amigo offers
@@ -131,7 +131,8 @@ de-DE What's New, draft:
     • Stromsparmodus: Solange iOS Strom spart, läuft Amigo mit Original-Geschwindigkeit und kehrt danach zu deiner Einstellung zurück. Das Menü zeigt an, wenn das passiert.
 
 TestFlight (What to Test), for Mirco on the iPhone Duo. This build also
-has the 0.8.1 changes; test those as listed under 0.8.1 below.
+has the 0.8.1 changes (tabletop, status bar), which are on TestFlight as
+0.8.1 with their own notes below.
 
     Speed and heat (the reason for this build): Menu › Machine › CPU Speed
     now has Original, 2× and Maximum, with Display Sync next to it. Please
@@ -144,13 +145,14 @@ has the 0.8.1 changes; test those as listed under 0.8.1 below.
     it off and your setting comes back. Machine › CPU Speed should still
     show your own choice the whole time.
 
-## 0.8.1 — build 20261211 at `1f9d35b` (never archived or uploaded; superseded on the branch by 0.8.2)
+## 0.8.1 — build 20261211 from `1f9d35b`, on TestFlight (uploaded 2026-12-11 02:38 PST, VALID)
 
 Mirco's first two follow-ups from 0.8.0 on his iPhone Duo: tabletop
 controls below the fold, and full screen without the status bar
-(code at `1f9d35b`). The third, the speed steps, became its own release,
-0.8.2, which carries all of this too. 0.8.1 was never archived or
-uploaded; if it is skipped, fold these bullets into 0.8.2's What's New.
+(code at `1f9d35b`; the upload came five minutes after that commit and
+before the speed steps). The third, the speed steps, became its own
+release, 0.8.2, which carries all of this too. If 0.8.1 never goes to App
+Store review on its own, fold these bullets into 0.8.2's What's New.
 Only the • lines are pushed by `scripts/asc-push-metadata.py`.
 
 en-US What's New, draft:
