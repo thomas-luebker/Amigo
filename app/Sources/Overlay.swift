@@ -183,6 +183,33 @@ final class OverlayInstaller {
     // DEBUG: lets automated tests drive the menu without synthetic touches
     // (simulator host clicks need Accessibility permission we may not have):
     //   xcrun simctl spawn <sim> notifyutil -p de.amiga-imager.uae.toggleMenu
+    #if DEBUG
+    static func runDebugMouseScript() {
+        let url = ConfigStore.winuaeDir.appendingPathComponent("debug-mouse.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        var delay = 0.0
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: " ").map(String.init)
+            guard let op = f.first else { continue }
+            let x = f.count > 1 ? Float(f[1]) ?? 0 : 0
+            let y = f.count > 2 ? Float(f[2]) ?? 0 : 0
+            switch op {
+            case "wait": delay += Double(x) / 1000
+            default:
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    switch op {
+                    case "move": ipaduae_debug_mouse(0, x, y)
+                    case "down": ipaduae_debug_mouse(1, x, y)
+                    case "up": ipaduae_debug_mouse(2, x, y)
+                    case "sync": ipaduae_debug_click_sync(Int32(x))
+                    default: break
+                    }
+                }
+            }
+        }
+    }
+    #endif
+
     private func installDebugHooks() {
         let center = CFNotificationCenterGetDarwinNotifyCenter()
         let name = "de.amiga-imager.uae.toggleMenu" as CFString
@@ -192,6 +219,17 @@ final class OverlayInstaller {
                 OverlayState.shared.expanded.toggle()
             }
         }, name, nil, .deliverImmediately)
+
+        #if DEBUG
+        // Mouse script: Documents/debug-mouse.txt, one step per line:
+        // "move x y", "down x y", "up x y" (window points), "wait ms",
+        // "sync 0|1" (the 1:1 click-ordering fix). Real SDL events, so the
+        // whole button path runs.
+        let mouseName = "de.amiga-imager.uae.debugMouse" as CFString
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { OverlayInstaller.runDebugMouseScript() }
+        }, mouseName, nil, .deliverImmediately)
+        #endif
 
         // Same idea for the disk panel (TestFlight 0.8.2: a crash reported
         // on tapping the disk button shortly after launch).

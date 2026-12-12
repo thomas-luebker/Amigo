@@ -44,6 +44,37 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
+## Mac input reports (Thomas, store 0.7.8 on macOS 27.3, 2026-12-12)
+
+- [x] **A click in 1:1 mode lands at the pointer's previous position.**
+  "Clicking one volume selects all three." WinUAE presses the emulated
+  port button at once, while the absolute position reaches Intuition
+  through the guest's mousehack task, so Workbench could see the press at
+  the old position and the move after it as a drag (rubber band).
+  Reproduced in the simulator with a DEBUG mouse script
+  (`Documents/debug-mouse.txt` + `notifyutil -p
+  de.amiga-imager.uae.debugMouse`; `build/duo-followups/trial.sh`): park
+  the pointer, then move onto OctaMED's Cancel and click at once. Fix off:
+  3/3 clicks hit the window under the *old* position. Fix: in 1:1 mode a
+  press within two frames of a pointer move waits those two frames
+  (150 ms fallback), and a release waits behind it
+  (`video_sdl.cpp` `process_held_buttons`). Fix on: 3/3 hit Cancel.
+  Same on Workbench (`trial-wb.sh`): pointer parked bottom right, then a
+  click on RAM Disk: off, nothing selected; on, RAM Disk selected. Not
+  yet tried on the Mac itself (needs a build run from Xcode there).
+  Touch taps have the same order (teleport + press) and are not changed
+  yet.
+- [x] **Ctrl/Cmd+G and Ctrl/Cmd+Q never reached the Amiga.** Cmd is the
+  Amiga key, so Amiga+G and Amiga+Q (and Ctrl+G, Ctrl+Q) were eaten as
+  host shortcuts (grab release, quit). Now the grab release only fires
+  while the mouse is captured, and there is no quit shortcut on iOS.
+- [ ] **Return "sometimes" does nothing in IMP3.** No Return-specific
+  path in Amigo; likeliest cause is the click race above (the click into
+  the input field landed elsewhere, so the gadget was not active).
+  Re-test with the fix.
+- [ ] Other keys missing on the Mac: only `g` named so far. Plain `g`
+  has no intercept; if it still fails without Ctrl/Cmd, log key events.
+
 ## 0.8.2 TestFlight feedback (Mirco, iPhone Duo, iOS 27.2.1)
 
 - [ ] **Crash on tapping the disk button, "sometimes"** (crash submission

@@ -1323,7 +1323,7 @@ index 73a3ff4a..47b18b1c 100644
          return 0;
      }
 diff --git a/od-unix/video_sdl.cpp b/od-unix/video_sdl.cpp
-index 13e88b9d..85e29fbd 100644
+index 13e88b9d..472ab767 100644
 --- a/od-unix/video_sdl.cpp
 +++ b/od-unix/video_sdl.cpp
 @@ -4,6 +4,9 @@
@@ -1874,7 +1874,7 @@ index 13e88b9d..85e29fbd 100644
      destroy_frame_textures();
      if (s_status_texture) {
          SDL_DestroyTexture(s_status_texture);
-@@ -1790,6 +2145,213 @@ void unix_video_shutdown(void)
+@@ -1790,6 +2145,312 @@ void unix_video_shutdown(void)
      s_available = false;
  }
  
@@ -2006,6 +2006,105 @@ index 13e88b9d..85e29fbd 100644
 +    ipaduae_pen_tablet(nx, ny, 0.0f, unix_input_pen_hover_active ? 1 : 0, 0);
 +}
 +
++/* 1:1 mode (tablet/mousehack): a click must reach the guest *after* the
++ * pointer position it was made at. WinUAE presses the emulated port button
++ * at once, but the position travels through the guest's mousehack task,
++ * which only runs once the guest schedules it. Workbench reads the port
++ * on the next vblank, so a click right after a move could be seen at the
++ * old pointer position, and the move that followed became a drag:
++ * clicking one volume rubber-banded all three (Mac, 2026-12-12). So a
++ * press made within two frames of a pointer move waits those two frames;
++ * a release that arrives meanwhile waits behind it. */
++extern uae_u32 vsync_counter;   /* custom.cpp */
++static int s_abs_x = -1, s_abs_y = -1;
++static uae_u32 s_abs_moved_vsync = 0;
++static int s_held_press = 0;      /* unix button bits whose press waits */
++static int s_held_release = 0;    /* bits whose release waits behind it */
++static uae_u32 s_held_vsync = 0;
++static Uint64 s_held_ticks = 0;
++static bool s_click_sync = true;
++
++static void abs_move(int bx, int by)
++{
++    if (bx != s_abs_x || by != s_abs_y) {
++        s_abs_x = bx;
++        s_abs_y = by;
++        s_abs_moved_vsync = vsync_counter;
++    }
++    unix_input_mouse_motion_abs(bx, by);
++}
++
++/* Frames since the held step was queued, with a host-time fallback for
++ * a paused or crawling emulation. */
++static bool held_due(uae_u32 frames, Uint64 ms)
++{
++    return (uae_u32)(vsync_counter - s_held_vsync) >= frames ||
++           SDL_GetTicks() - s_held_ticks >= ms;
++}
++
++static void process_held_buttons(void)
++{
++    if (s_held_press) {
++        if (!held_due(2, 150)) {
++            return;
++        }
++        for (int b = 0; b < 3; b++) {
++            if (s_held_press & (1 << b)) {
++                unix_input_mouse_button(b, true);
++            }
++        }
++        s_held_press = 0;
++        /* The release goes out a frame later, so the guest sees the
++         * press at all. */
++        s_held_vsync = vsync_counter;
++        s_held_ticks = SDL_GetTicks();
++        return;
++    }
++    if (s_held_release && held_due(1, 60)) {
++        for (int b = 0; b < 3; b++) {
++            if (s_held_release & (1 << b)) {
++                unix_input_mouse_button(b, false);
++            }
++        }
++        s_held_release = 0;
++    }
++}
++
++/* DEBUG hooks (Swift, DEBUG builds only): inject a real SDL mouse event
++ * so the whole button path above can be exercised in the simulator, and
++ * switch the ordering fix off to compare. kind 0 = move, 1 = left down,
++ * 2 = left up; x/y in window points. */
++extern "C" void ipaduae_debug_mouse(int kind, float x, float y)
++{
++    if (!s_window) {
++        return;
++    }
++    SDL_Event e;
++    SDL_zero(e);
++    const SDL_WindowID wid = SDL_GetWindowID(s_window);
++    if (kind == 0) {
++        e.type = SDL_EVENT_MOUSE_MOTION;
++        e.motion.windowID = wid;
++        e.motion.x = x;
++        e.motion.y = y;
++    } else {
++        e.type = kind == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
++        e.button.windowID = wid;
++        e.button.button = SDL_BUTTON_LEFT;
++        e.button.down = kind == 1;
++        e.button.clicks = 1;
++        e.button.x = x;
++        e.button.y = y;
++    }
++    SDL_PushEvent(&e);
++}
++
++extern "C" void ipaduae_debug_click_sync(int on)
++{
++    s_click_sync = on != 0;
++    write_log(_T("iPadUAE mouse: click sync %s\n"), s_click_sync ? _T("on") : _T("off"));
++}
++
 +static SDL_FingerID s_touch_primary_finger;
 +static bool s_touch_primary_active = false;
 +static float s_touch_last_x = 0.0f, s_touch_last_y = 0.0f;
@@ -2088,7 +2187,7 @@ index 13e88b9d..85e29fbd 100644
  static int unix_video_poll_internal(bool *quit_requested, bool input_events)
  {
      SDL_Event event;
-@@ -1823,6 +2385,11 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1823,6 +2484,12 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
          got = 1;
      }
  
@@ -2096,11 +2195,35 @@ index 13e88b9d..85e29fbd 100644
 +    touch_process_pending_click();
 +    shift_reconcile();
 +#endif
++    process_held_buttons();
 +
      while (SDL_PollEvent(&event)) {
          got = 1;
          switch (event.type) {
-@@ -1870,6 +2437,52 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1856,13 +2523,21 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+             if (event.key.repeat) {
+                 break;
+             }
++            /* Host shortcuts must not eat Amiga keys. Cmd is the Amiga
++             * key, so Ctrl/Cmd+Q and +G used to vanish before the guest
++             * saw them: Amiga+Q, Amiga+G, Ctrl+G never arrived (macOS
++             * report, 2026-12-12). On iOS the system owns quitting, and
++             * the grab release only means something while the mouse is
++             * actually captured. */
++#if !(defined(__APPLE__) && TARGET_OS_IPHONE)
+             if (event.key.key == SDLK_Q && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+                 if (quit_requested) {
+                     *quit_requested = true;
+                 }
+                 break;
+             }
+-            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_G &&
++#endif
++            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_G && s_mouse_grabbed &&
+                 (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+                 unix_video_set_mouse_grab(false);
+                 break;
+@@ -1870,6 +2545,52 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && s_mouse_grabbed) {
                  unix_video_set_mouse_grab(false);
              }
@@ -2153,7 +2276,7 @@ index 13e88b9d..85e29fbd 100644
              unix_input_keyboard_key((int)event.key.scancode, event.key.type == SDL_EVENT_KEY_DOWN,
                  unix_input_lock_state_from_sdl(event.key.mod));
              break;
-@@ -1881,6 +2494,14 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1881,6 +2602,14 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                  s_suppressed_mouse_buttons &= event.motion.state;
                  break;
              }
@@ -2161,14 +2284,14 @@ index 13e88b9d..85e29fbd 100644
 +                /* Absolute pointer (tablet/mousehack): no capture needed. */
 +                int bx = 0, by = 0;
 +                if (window_point_to_emulated(event.motion.x, event.motion.y, &bx, &by)) {
-+                    unix_input_mouse_motion_abs(bx, by);
++                    abs_move(bx, by);
 +                }
 +                break;
 +            }
              if (s_mouse_grabbed) {
                  unix_input_mouse_motion((int)event.motion.xrel, (int)event.motion.yrel);
              }
-@@ -1888,6 +2509,15 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1888,6 +2617,15 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
          case SDL_EVENT_MOUSE_BUTTON_DOWN:
          case SDL_EVENT_MOUSE_BUTTON_UP:
          {
@@ -2184,7 +2307,7 @@ index 13e88b9d..85e29fbd 100644
              if (!input_events) {
                  break;
              }
-@@ -1915,7 +2545,8 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1915,9 +2653,40 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                      s_status_click_button = 0;
                      break;
                  }
@@ -2193,8 +2316,40 @@ index 13e88b9d..85e29fbd 100644
 +                    currprefs.input_tablet == 0) {
                      unix_video_set_mouse_grab(true);
                  }
++                if (currprefs.input_tablet > 0 && s_click_sync && button < 3 && mousehack_alive()) {
++                    const int bit = 1 << button;
++                    int bx = 0, by = 0;
++                    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
++                        /* A release still waiting from the last click goes
++                         * out now, so a double click stays two clicks. */
++                        if ((s_held_release & bit) && !(s_held_press & bit)) {
++                            unix_input_mouse_button(button, false);
++                            s_held_release &= ~bit;
++                        }
++                        /* The click's own position first, then the press,
++                         * held while the guest catches up with a move. */
++                        if (window_point_to_emulated(event.button.x, event.button.y, &bx, &by)) {
++                            abs_move(bx, by);
++                        }
++                        if ((s_held_press | s_held_release) ||
++                            (uae_u32)(vsync_counter - s_abs_moved_vsync) < 2) {
++                            if (!(s_held_press | s_held_release)) {
++                                s_held_vsync = vsync_counter;
++                                s_held_ticks = SDL_GetTicks();
++                            }
++                            s_held_press |= bit;
++                            s_held_release &= ~bit;
++                            break;
++                        }
++                    } else if ((s_held_press | s_held_release) & bit) {
++                        s_held_release |= bit;
++                        break;
++                    }
++                }
                  unix_input_mouse_button(button, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-@@ -1926,14 +2557,289 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+             }
+             break;
+@@ -1926,14 +2695,289 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (!input_events) {
                  break;
              }
@@ -2486,7 +2641,7 @@ index 13e88b9d..85e29fbd 100644
          case SDL_EVENT_JOYSTICK_ADDED:
          case SDL_EVENT_JOYSTICK_REMOVED:
          case SDL_EVENT_GAMEPAD_ADDED:
-@@ -1962,6 +2868,166 @@ int unix_video_poll_window_events(bool *quit_requested)
+@@ -1962,6 +3006,166 @@ int unix_video_poll_window_events(bool *quit_requested)
      return unix_video_poll_internal(quit_requested, false);
  }
  
@@ -2653,7 +2808,7 @@ index 13e88b9d..85e29fbd 100644
  static void unix_video_present_on_event_thread(const struct unix_video_frame *frame)
  {
      if (!frame || !frame->pixels || frame->width <= 0 || frame->height <= 0 || frame->rowbytes <= 0) {
-@@ -1981,15 +3047,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -1981,15 +3185,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
      if (!ensure_texture(frame->width, frame->height, frame->pixbytes, frame->backbuffers)) {
          return;
      }
@@ -2684,7 +2839,7 @@ index 13e88b9d..85e29fbd 100644
      SDL_SetRenderLogicalPresentation(s_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
      int output_width = 0;
      int output_height = 0;
-@@ -2006,10 +3083,19 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -2006,10 +3221,19 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
      render_scanline_overlay(filter, &layout.frame_dst);
      SDL_SetRenderClipRect(s_renderer, NULL);
  
