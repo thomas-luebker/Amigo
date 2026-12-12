@@ -882,7 +882,12 @@ private struct FoldInputPane: View {
             let padding: CGFloat = 8
             let spacing: CGFloat = 8
             let stickSize = min(120, max(44, pane.height * 0.25))
-            let stickSpace = joystick ? stickSize + spacing : 0
+            // Tabletop: the device lies on the table and the thumbs come
+            // from below, so a stick on the very bottom edge is awkward to
+            // reach (Mirco on the Duo, 0.8.1). Lift it clear of the edge.
+            let stickLift: CGFloat = joystick && fold.posture == .tabletop
+                ? min(64, max(24, pane.height * 0.1)) : 0
+            let stickSpace = joystick ? stickSize + spacing + stickLift : 0
             if !pane.isEmpty {
                 VStack(spacing: spacing) {
                     if keyboard {
@@ -892,6 +897,7 @@ private struct FoldInputPane: View {
                     }
                     if joystick {
                         VirtualJoystickView(paneDiameter: stickSize)
+                            .padding(.bottom, stickLift)
                     }
                 }
                 .padding(.horizontal, 12)
