@@ -448,7 +448,7 @@ enum ConfigStore {
     // MARK: Machine configuration (CPU / RAM / RTG / network)
 
     struct Machine: Equatable {
-        var chipset: String   // "ocs" | "ecs_agnus" | "aga"
+        var chipset: String   // "ocs" | "ecs" | "ecs_agnus" (A500 preset) | "aga"
         var cpu: Int          // 68000, 68020, 68030, 68040, 68060
         var chipHalfMB: Int   // chipmem in 0.5MB units: 1, 2, 4
         var fastMB: Int       // 0, 4, 8

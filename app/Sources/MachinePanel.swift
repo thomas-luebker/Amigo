@@ -91,9 +91,18 @@ struct MachinePanel: View {
                         .font(.footnote).foregroundStyle(.secondary)
 
                     Text("Chipset").font(.caption).foregroundStyle(.secondary)
-                    Picker("Chipset", selection: $m.chipset) {
+                    // ECS is full ECS (Agnus *and* Denise), as in an A600 or
+                    // A500+. It used to write ecs_agnus, which keeps the OCS
+                    // Denise: identify.library then says "NearlyECS" and the
+                    // ECS screen modes are missing (issue #9). A config that
+                    // still says ecs_agnus (the A500 preset, older saves)
+                    // shows as ECS and keeps its value until a chipset is
+                    // actually picked.
+                    Picker("Chipset", selection: Binding(
+                        get: { m.chipset == "ecs_agnus" ? "ecs" : m.chipset },
+                        set: { m.chipset = $0 })) {
                         Text("OCS").tag("ocs")
-                        Text("ECS").tag("ecs_agnus")
+                        Text("ECS").tag("ecs")
                         Text("AGA").tag("aga")
                     }
                     .pickerStyle(.segmented)

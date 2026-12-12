@@ -201,6 +201,8 @@ final class OverlayInstaller {
                     case "move": ipaduae_debug_mouse(0, x, y)
                     case "down": ipaduae_debug_mouse(1, x, y)
                     case "up": ipaduae_debug_mouse(2, x, y)
+                    case "tdown": ipaduae_debug_mouse(3, x, y)
+                    case "tup": ipaduae_debug_mouse(4, x, y)
                     case "sync": ipaduae_debug_click_sync(Int32(x))
                     default: break
                     }

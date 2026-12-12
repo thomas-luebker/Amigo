@@ -44,6 +44,29 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
+## 0.8.3: stable build for Jan's stream on the iPhone Duo (next week)
+
+Rule for this release: fixes only, nothing risky. Duo first.
+- [ ] Disk-button crash (0.8.2): still no crash log (Organizer has
+  nothing past 0.7.7 locally). Duo simulator stress (`stress.sh`): 240
+  random overlay actions (disk panel, menu, keyboard, joystick, fold
+  changes, disk inserts) over tabletop, tabletop, book and flat, no crash.
+  Static read of `QuickDisk`: nothing that traps. Needs the real report.
+- [x] Issue #9 "NearlyECS": the ECS button wrote `chipset=ecs_agnus`
+  (ECS Agnus + **OCS Denise**, `cfgfile.cpp` csmode), so the guest had no
+  ECS Denise: identify says NearlyECS, and there are no Super-HiRes or
+  Productivity modes. ECS now writes `chipset=ecs`; `ecs_agnus` (A500
+  preset, old saves) shows as ECS and is kept until a chipset is picked.
+  May also explain his missing backdrops; ask him to retest.
+- [x] Audio: `475c1a3` from `fix/rtg-aspect-snatcher-findings` (23 ms
+  chunks, two queued ahead after a dry run, "ran dry" log line) taken
+  over. Only measured headless on the Mac so far: **listen on the Duo
+  before 0.8.3 ships.** Helps jitter, not a guest running below 100 %.
+- [ ] iPad menu bar over the picture: no API hides it (iOS 27.2 SDK
+  checked). Captured mouse could use `prefersPointerLocked`, but iOS may
+  ask the overlay window's controller, not SDL's; 1:1 mode can't avoid it
+  at all. Not for 0.8.3 (iPhone has no menu bar).
+
 ## Mac input reports (Thomas, store 0.7.8 on macOS 27.3, 2026-12-12)
 
 - [x] **A click in 1:1 mode lands at the pointer's previous position.**
@@ -62,8 +85,10 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Same on Workbench (`trial-wb.sh`): pointer parked bottom right, then a
   click on RAM Disk: off, nothing selected; on, RAM Disk selected. Not
   yet tried on the Mac itself (needs a build run from Xcode there).
-  Touch taps have the same order (teleport + press) and are not changed
-  yet.
+  **Touch taps had the same bug** (1:1 mode teleports and presses in the
+  same instant): `trial-touch.sh`, 3/3 taps on Cancel landed at the old
+  position. Mouse and finger now share `sync_button()` / `sync_cancel()`;
+  a press a gesture takes back while still held never reaches the guest.
 - [x] **Ctrl/Cmd+G and Ctrl/Cmd+Q never reached the Amiga.** Cmd is the
   Amiga key, so Amiga+G and Amiga+Q (and Ctrl+G, Ctrl+Q) were eaten as
   host shortcuts (grab release, quit). Now the grab release only fires
