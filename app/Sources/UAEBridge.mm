@@ -96,13 +96,21 @@ extern void disk_insert(int num, const char *name);
 extern void disk_eject(int num);
 extern void uae_reset(int hardreset, int keyboardreset);
 
+extern "C" void ipaduae_log_event(const char *text);
+
 extern "C" void ipaduae_insert_floppy(int drive, const char *path)
 {
+    char line[1100];
+    snprintf(line, sizeof line, "insert DF%d %s", drive, path ? path : "(null)");
+    ipaduae_log_event(line);
     disk_insert(drive, path);
 }
 
 extern "C" void ipaduae_eject_floppy(int drive)
 {
+    char line[64];
+    snprintf(line, sizeof line, "eject DF%d", drive);
+    ipaduae_log_event(line);
     disk_eject(drive);
 }
 

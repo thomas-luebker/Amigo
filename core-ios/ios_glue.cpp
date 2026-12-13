@@ -445,6 +445,87 @@ extern "C" int ipaduae_mousehack_alive(void)
 extern FILE *debugfile;
 extern int always_flush_log;
 
+/* Crash record in amigo-log.txt.
+ *
+ * A TestFlight crash on the Duo (0.8.2, "tapping the disk button") came
+ * with no crash log at all: iOS never uploaded one. So the app writes its
+ * own: signal, fault address and a backtrace, straight to the log file
+ * (async-signal-safe calls only), then puts the default action back and
+ * re-raises, so the crash and Apple's report proceed exactly as before.
+ * The main image's load address is logged at start; with the archive's
+ * dSYM, `atos -o <dSYM> -l <base> <addr>` turns the frames into lines. */
+#include <execinfo.h>
+#include <signal.h>
+#include <mach-o/dyld.h>
+
+static int s_crash_fd = -1;
+static const int s_crash_signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP };
+
+static void crash_write(const char *text)
+{
+    if (s_crash_fd >= 0) {
+        write(s_crash_fd, text, strlen(text));
+    }
+}
+
+static void crash_write_hex(uintptr_t v)
+{
+    char buf[2 + 16 + 1];
+    buf[0] = '0';
+    buf[1] = 'x';
+    for (int i = 0; i < 16; i++) {
+        buf[2 + i] = "0123456789abcdef"[(v >> ((15 - i) * 4)) & 0xf];
+    }
+    buf[18] = 0;
+    crash_write(buf);
+}
+
+static void crash_handler(int sig, siginfo_t *info, void *)
+{
+    char num[4] = { (char)('0' + (sig / 10) % 10), (char)('0' + sig % 10), 0, 0 };
+    crash_write("\niPadUAE CRASH: signal ");
+    crash_write(num);
+    crash_write(" fault ");
+    crash_write_hex(info ? (uintptr_t)info->si_addr : 0);
+    crash_write(" image ");
+    crash_write_hex((uintptr_t)_dyld_get_image_header(0));
+    crash_write("\n");
+    void *frames[64];
+    const int n = backtrace(frames, 64);
+    if (s_crash_fd >= 0) {
+        backtrace_symbols_fd(frames, n, s_crash_fd);
+    }
+    crash_write("iPadUAE CRASH: end\n");
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void install_crash_record(int fd)
+{
+    s_crash_fd = fd;
+    static char altstack[64 * 1024];
+    stack_t ss = {};
+    ss.ss_sp = altstack;
+    ss.ss_size = sizeof altstack;
+    sigaltstack(&ss, NULL);
+    struct sigaction sa = {};
+    sa.sa_sigaction = crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    for (int sig : s_crash_signals) {
+        sigaction(sig, &sa, NULL);
+    }
+}
+
+/* Breadcrumbs from the Swift side (overlay actions), so the last lines
+ * before a crash say what the user was doing. */
+extern "C" void ipaduae_log_event(const char *text)
+{
+    if (text) {
+        write_log(_T("iPadUAE ui: %s\n"), text);
+    }
+}
+
 extern "C" void ipaduae_open_debug_log(const char *path)
 {
     if (debugfile || !path) {
@@ -470,7 +551,9 @@ extern "C" void ipaduae_open_debug_log(const char *path)
         always_flush_log = 1;
         fprintf(debugfile, "iPadUAE: file log opened at %s\n", path);
         fprintf(debugfile, "iPadUAE: previous session kept at %s\n", prev);
+        fprintf(debugfile, "iPadUAE: image base %p\n", (const void *)_dyld_get_image_header(0));
         fflush(debugfile);
+        install_crash_record(fileno(debugfile));
     }
 }
 

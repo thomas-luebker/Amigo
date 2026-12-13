@@ -227,6 +227,15 @@ final class OverlayInstaller {
         // "move x y", "down x y", "up x y" (window points), "wait ms",
         // "sync 0|1" (the 1:1 click-ordering fix). Real SDL events, so the
         // whole button path runs.
+        // Crash on purpose, to check the crash record in amigo-log.txt.
+        let crashName = "de.amiga-imager.uae.debugCrash" as CFString
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async {
+                ipaduae_log_event("debug crash requested")
+                let empty: [Int] = []
+                _ = empty[Int.random(in: 1...2)]
+            }
+        }, crashName, nil, .deliverImmediately)
         let mouseName = "de.amiga-imager.uae.debugMouse" as CFString
         CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
             DispatchQueue.main.async { OverlayInstaller.runDebugMouseScript() }
@@ -310,7 +319,9 @@ final class OverlayInstaller {
 /// Shared observable state so debug hooks can drive the menu.
 final class OverlayState: ObservableObject {
     static let shared = OverlayState()
-    @Published var expanded = false
+    @Published var expanded = false {
+        didSet { if expanded != oldValue { ipaduae_log_event(expanded ? "menu open" : "menu closed") } }
+    }
     @Published var showKeyboard = false {
         didSet {
             if showKeyboard != oldValue { keyboardOpenedForTabletop = false }
@@ -459,6 +470,7 @@ final class OverlayState: ObservableObject {
         let wasTabletop = foldLayout?.posture == .tabletop
         let isTabletop = layout?.posture == .tabletop
         foldLayout = layout
+        ipaduae_log_event("fold \(layout.map { "\($0.posture)" } ?? "none")")
 
         if isTabletop && !wasTabletop && !showKeyboard {
             showKeyboard = true
@@ -497,7 +509,9 @@ final class OverlayState: ObservableObject {
     @Published var quickDisplayExpanded = false
 
     /// Disk panel (bottom-right) expanded.
-    @Published var diskExpanded = false
+    @Published var diskExpanded = false {
+        didSet { if diskExpanded != oldValue { ipaduae_log_event(diskExpanded ? "disk panel open" : "disk panel closed") } }
+    }
 
     /// Transient confirmation after a drag & drop or in-app import.
     @Published var importNotice: String?

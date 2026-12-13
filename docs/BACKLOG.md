@@ -51,7 +51,17 @@ Rule for this release: fixes only, nothing risky. Duo first.
   nothing past 0.7.7 locally). Duo simulator stress (`stress.sh`): 240
   random overlay actions (disk panel, menu, keyboard, joystick, fold
   changes, disk inserts) over tabletop, tabletop, book and flat, no crash.
-  Static read of `QuickDisk`: nothing that traps. Needs the real report.
+  Static read of `QuickDisk`: nothing that traps. **Organizer has no
+  crash log for 0.8.2 at all** (Thomas, 2026-12-12), so iOS never
+  uploaded one. From 0.8.3 the app keeps its own record: a signal handler
+  writes signal, fault address and backtrace into `amigo-log.txt`, then
+  re-raises; overlay actions (disk panel, menu, insert/eject, fold) are
+  logged as `iPadUAE ui:` breadcrumbs, and the main image base is logged
+  at start. After a crash: Files › Amigo › `amigo-log.prev.txt`, then
+  `atos -o <0.8.3 dSYM>/Contents/Resources/DWARF/Amigo -l <image base>
+  <frame addresses>`. Checked with a deliberate Swift trap (DEBUG hook
+  `debugCrash`): breadcrumbs, signal 5 and the crashing function all in
+  the log.
 - [x] Issue #9 "NearlyECS": the ECS button wrote `chipset=ecs_agnus`
   (ECS Agnus + **OCS Denise**, `cfgfile.cpp` csmode), so the guest had no
   ECS Denise: identify says NearlyECS, and there are no Super-HiRes or
