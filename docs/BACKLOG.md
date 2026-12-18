@@ -66,6 +66,21 @@ Simulator only (iOS 27.2: Duo, iPhone 17, iPad Air 11"); no device, no Release b
   ScrollView is not drawn on iOS 27.2 (old build too). Now `Color.note`.
 - [x] VoiceOver labels on all overlay buttons; main buttons have 44 pt targets.
 
+Feedback on 20261218 from a real Duo (2026-12-18), in build 20261219:
+- [x] **Picture under the rounded corner, uneven bottom margin.** iOS reserves
+  34 pt below and 0 above on the Duo, and the safe area ignores corners. The
+  app now passes the window's corner radii to the core (`effectiveRadius`,
+  iOS 26+; inner 55 pt, outer 8 pt at the hinge and 59 pt opposite), which
+  splits the 34 pt into 17/17 and moves the sides in just enough. Only with
+  no top inset and 32 pt or more below, so iPhone 17 and iPad are unchanged.
+- [x] **Fit / Fill button** instead of Fit / Stretch; Stretch stays in the menu
+  and stays the default. Fill runs to the bottom edge (LED bar hidden) and
+  crops: about 11 pt on the open Duo in landscape, but 40 % and more of the width in
+  portrait. Above a keyboard Fill falls back to Fit.
+- [x] **Status bar in the side column**: the existing switch already does it;
+  the buttons move below the clock by themselves. Closed in landscape iOS
+  shows none. Live Activities not tested (needs a device).
+
 HIG review, iPhone and iPad, open:
 - [ ] Long press on the keyboard button opens the extras *and* toggles the keyboard
   (picture fit: same code). Older bug.

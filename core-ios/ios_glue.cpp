@@ -229,13 +229,20 @@ extern "C" void ipaduae_set_picture_insets(float bottom, float right)
     unix_video_set_picture_insets(bottom, right);
 }
 
-/* Picture proportions: fit (letterbox) vs the historical stretch. */
-extern bool unix_video_aspect_fit;
+extern void unix_video_set_corner_radii(float tl, float tr, float bl, float br);
 
-extern "C" void ipaduae_set_aspect_fit(int on)
+extern "C" void ipaduae_set_corner_radii(float tl, float tr, float bl, float br)
 {
-    write_log(_T("iPadUAE aspect_fit: setter called with %d\n"), on);
-    unix_video_aspect_fit = on != 0;
+    unix_video_set_corner_radii(tl, tr, bl, br);
+}
+
+/* Picture: 0 stretch, 1 fit (letterbox), 2 fill (crop). */
+extern int unix_video_picture_mode;
+
+extern "C" void ipaduae_set_picture_mode(int mode)
+{
+    write_log(_T("iPadUAE picture mode: %d\n"), mode);
+    unix_video_picture_mode = mode;
 }
 
 /* Hold the emulation while the "Image from Amiga Imager" dialog decides

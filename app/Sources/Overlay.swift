@@ -131,7 +131,7 @@ final class OverlayInstaller {
         // the joyport drops kbd2 until the user shows it (didSet keeps
         // the core in sync from then on).
         ipaduae_set_kbd_joystick(OverlayState.shared.showJoystick ? 1 : 0)
-        OverlayState.shared.applyPictureFit()
+        OverlayState.shared.applyPictureMode()
         ipaduae_set_crt(Int32(OverlayState.shared.crtLevel))
         // Drops land on SDL's view, under the overlay window — the
         // overlay rejects touches outside its own controls.
@@ -396,26 +396,54 @@ final class OverlayState: ObservableObject {
     // in video_sdl.cpp for why auto-detection must not run on the very first
     // boot before this preference has a chance to sync.
     @Published var externalDisplay = UserDefaults.standard.object(forKey: "externalDisplay") as? Bool ?? false
-    /// Letterbox the picture to its own proportions instead of stretching
-    /// to fill (matters most in portrait, where full-stretch is grotesque).
-    @Published private var aspectFit = UserDefaults.standard.object(forKey: "aspectFit") as? Bool ?? false
-    @Published private var foldAspectFit = UserDefaults.standard.object(forKey: "foldAspectFit") as? Bool ?? true
-
-    var pictureFits: Bool { foldLayout == nil ? aspectFit : foldAspectFit }
-
-    func togglePictureFit() {
-        if foldLayout == nil {
-            aspectFit.toggle()
-            UserDefaults.standard.set(aspectFit, forKey: "aspectFit")
-        } else {
-            foldAspectFit.toggle()
-            UserDefaults.standard.set(foldAspectFit, forKey: "foldAspectFit")
-        }
-        applyPictureFit()
+    /// How the picture meets the screen. Raw values are the core's.
+    enum PictureMode: Int {
+        /// Fills the area, distorts. The historical default.
+        case stretch
+        /// Keeps proportions, all of it visible, may leave black bars.
+        case fit
+        /// Keeps proportions, covers the area, crops the overhang.
+        case fill
     }
 
-    func applyPictureFit() {
-        ipaduae_set_aspect_fit(pictureFits ? 1 : 0)
+    /// Half folded, the Duo has its own choice: the pane is a different shape.
+    @Published private var flatPictureMode = OverlayState.savedPictureMode("pictureMode", old: "aspectFit", default: .stretch)
+    @Published private var foldPictureMode = OverlayState.savedPictureMode("foldPictureMode", old: "foldAspectFit", default: .fit)
+    private var appliedPictureMode: PictureMode?
+
+    /// Up to 0.8.3 (20261218) there was only a Bool, fit or stretch.
+    private static func savedPictureMode(_ key: String, old: String, default fallback: PictureMode) -> PictureMode {
+        let defaults = UserDefaults.standard
+        if let raw = defaults.object(forKey: key) as? Int, let mode = PictureMode(rawValue: raw) { return mode }
+        if let fit = defaults.object(forKey: old) as? Bool { return fit ? .fit : .stretch }
+        return fallback
+    }
+
+    var pictureMode: PictureMode { foldLayout == nil ? flatPictureMode : foldPictureMode }
+
+    func setPictureMode(_ mode: PictureMode) {
+        if foldLayout == nil {
+            flatPictureMode = mode
+            UserDefaults.standard.set(mode.rawValue, forKey: "pictureMode")
+        } else {
+            foldPictureMode = mode
+            UserDefaults.standard.set(mode.rawValue, forKey: "foldPictureMode")
+        }
+        applyPictureMode()
+    }
+
+    /// The button: Fit and Fill. Stretch is only in the menu.
+    func togglePictureZoom() { setPictureMode(pictureMode == .fit ? .fill : .fit) }
+
+    func applyPictureMode() {
+        // Above a keyboard the area is wide and low: Fill would crop the
+        // very lines being typed.
+        let aboveKeyboard = showKeyboard
+            && (systemKeyboard ? systemKeyboardInset > 0 : foldLayout == nil && !keyboardOverlayStyle)
+        let mode = pictureMode == .fill && aboveKeyboard ? .fit : pictureMode
+        guard mode != appliedPictureMode else { return }
+        appliedPictureMode = mode
+        ipaduae_set_picture_mode(Int32(mode.rawValue))
     }
     /// Classic keyboard style: translucent overlay on the full-bleed
     /// picture (the pre-0.7.1 look, default). Off = the picture lays out
@@ -501,7 +529,6 @@ final class OverlayState: ObservableObject {
 
     func setFoldLayout(_ layout: FoldLayout?) {
         guard layout != foldLayout else { return }
-        let pictureFitChanged = (foldLayout == nil) != (layout == nil)
         let wasTabletop = foldLayout?.posture == .tabletop
         let isTabletop = layout?.posture == .tabletop
         foldLayout = layout
@@ -517,7 +544,6 @@ final class OverlayState: ObservableObject {
         let description = layout.map { "\($0.posture.rawValue) \(NSCoder.string(for: $0.crease))" }
         NSLog("iPadUAE fold: %@", description ?? "none")
         applyPictureInset()
-        if pictureFitChanged { applyPictureFit() }
     }
 
     /// The Duo's side column, nil everywhere else. Set by SideRailProbe.
@@ -539,6 +565,7 @@ final class OverlayState: ObservableObject {
                 : (showKeyboard && !keyboardOverlayStyle ? keyboardInset : 0)
             ipaduae_set_picture_insets(Float(min(0.7, max(0, bottom))), 0)
         }
+        applyPictureMode()
     }
 
     /// Quick-controls cluster expanded (the extra overlay toggles).
@@ -1301,7 +1328,7 @@ struct QuickControls: View {
 /// fiddle with while looking at the picture — which is precisely when a
 /// modal menu covering that picture is useless.
 ///
-/// One tap flips Picture between Fit and Stretch; that is the lever for
+/// One tap flips Picture between Fit and Fill; that is the lever for
 /// "why is there so much black", which on a phone in portrait is a
 /// question the geometry guarantees somebody asks. Long press reveals
 /// the rest, matching the quick-controls idiom rather than inventing a
@@ -1324,14 +1351,14 @@ struct QuickDisplay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
-            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
         } else if placement == .strip {
             // Tabletop strip: a row, expanding to the right.
             HStack(spacing: 4) {
                 fitButton
                 if state.quickDisplayExpanded { extraButtons }
             }
-            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 fitButton
@@ -1344,7 +1371,7 @@ struct QuickDisplay: View {
             .padding(.top, 8)
             .padding(.leading, 16)
             .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
-            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
         }
     }
 
@@ -1353,11 +1380,13 @@ struct QuickDisplay: View {
 
     private var fitButton: some View {
         Button {
-            state.togglePictureFit()
+            state.togglePictureZoom()
             wake()
         } label: {
-            OverlayCircle(icon: state.pictureFits ? "aspectratio" : "aspectratio.fill",
-                          on: state.pictureFits)
+            // The arrows show what a tap does, as in a video player.
+            OverlayCircle(icon: state.pictureMode == .fit ? "arrow.up.left.and.arrow.down.right"
+                                                          : "arrow.down.right.and.arrow.up.left",
+                          on: state.pictureMode == .fill)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
@@ -1366,7 +1395,7 @@ struct QuickDisplay: View {
                 wake()
             }
         )
-        .accessibilityLabel(state.pictureFits ? "Stretch Picture" : "Fit Picture")
+        .accessibilityLabel(state.pictureMode == .fit ? "Fill Screen" : "Fit Picture")
         .accessibilityAction(named: "More Display Controls") { state.quickDisplayExpanded.toggle() }
         .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
         .interactiveArea(areaID("quick-display"))
@@ -1792,7 +1821,7 @@ struct DisplayPanel: View {
                     MenuRow(icon: state.showStatusBar ? "clock.fill" : "clock",
                             title: state.showStatusBar ? "Show Status Bar: On" : "Show Status Bar: Off",
                             active: state.showStatusBar,
-                            detail: "The iOS clock and battery above the picture.") {
+                            detail: "The iOS clock and battery. On the iPhone Duo they sit in the side column and take no room from the picture.") {
                         state.showStatusBar.toggle()
                     }
                     MenuRow(icon: state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
@@ -1803,11 +1832,17 @@ struct DisplayPanel: View {
                         UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
                         ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
                     }
-                    MenuRow(icon: state.pictureFits ? "aspectratio" : "aspectratio.fill",
-                            title: state.pictureFits ? "Picture: Fit (keeps proportions)" : "Picture: Stretch (fills available space)",
-                            active: state.pictureFits,
-                            detail: "Fit keeps the Amiga's proportions and may leave black bars. Stretch fills the screen and may distort.") {
-                        state.togglePictureFit()
+                    MenuRow(icon: state.pictureMode == .fit ? "aspectratio" : "aspectratio.fill",
+                            title: state.pictureMode == .fit ? "Picture: Fit (whole picture)"
+                                : state.pictureMode == .fill ? "Picture: Fill (crops the edges)"
+                                : "Picture: Stretch (distorts)",
+                            active: state.pictureMode != .stretch,
+                            detail: "Fit shows everything and may leave black bars. Fill covers the screen and cuts off what does not fit. Stretch covers it by distorting. The button on the screen switches between Fit and Fill.") {
+                        switch state.pictureMode {
+                        case .fit: state.setPictureMode(.fill)
+                        case .fill: state.setPictureMode(.stretch)
+                        case .stretch: state.setPictureMode(.fit)
+                        }
                     }
                     MenuRow(icon: "tv", title: state.externalDisplay ? "TV Out: On (when connected)" : "TV Out: Off",
                             active: state.externalDisplay,

@@ -1441,7 +1441,7 @@ index 73a3ff4a..47b18b1c 100644
          return 0;
      }
 diff --git a/od-unix/video_sdl.cpp b/od-unix/video_sdl.cpp
-index 13e88b9d..16f0b1a0 100644
+index 13e88b9d..14fb9be6 100644
 --- a/od-unix/video_sdl.cpp
 +++ b/od-unix/video_sdl.cpp
 @@ -4,6 +4,9 @@
@@ -1577,7 +1577,7 @@ index 13e88b9d..16f0b1a0 100644
  }
  
  static void init_status_colors(void)
-@@ -672,6 +758,121 @@ static bool get_renderer_output_size(int *width, int *height)
+@@ -672,6 +758,145 @@ static bool get_renderer_output_size(int *width, int *height)
      return get_window_pixel_size(width, height);
  }
  
@@ -1607,10 +1607,34 @@ index 13e88b9d..16f0b1a0 100644
 +                            std::clamp(right, 0.0f, 1.0f)}, std::memory_order_relaxed);
 +}
 +
-+/* Preserve the emulated picture's proportions (letterbox into the frame
-+ * area) instead of stretching the chipset image to fill it. Menu toggle;
-+ * defaults to the historical stretch. */
-+bool unix_video_aspect_fit = false;
++/* Radii of the window's rounded corners, in window coordinates (points):
++ * top left, top right, bottom left, bottom right. 0 = unknown or square. */
++static std::atomic<float> s_corner_radius[4];
++
++void unix_video_set_corner_radii(float tl, float tr, float bl, float br)
++{
++    const float r[4] = { tl, tr, bl, br };
++    for (int i = 0; i < 4; i++) {
++        s_corner_radius[i].store(std::max(0.0f, r[i]), std::memory_order_relaxed);
++    }
++}
++
++/* How far a picture edge must stay from the side of the window so that its
++ * corner, dy away from the top or bottom, touches the rounding. */
++static float corner_side_inset(float radius, float dy)
++{
++    if (dy >= radius) {
++        return 0.0f;
++    }
++    const float rise = radius - dy;
++    return radius - std::sqrt(radius * radius - rise * rise);
++}
++
++/* How the chipset picture meets the frame area: 0 = stretch to fill it (the
++ * historical default), 1 = fit (keep proportions, letterbox), 2 = fill (keep
++ * proportions, cover the area down to the screen's bottom edge, crop the
++ * overhang). */
++int unix_video_picture_mode = 0;
 +
 +/* Present vsync. Off by default: the emulator already paces frame
 + * production to the Amiga's ~50Hz, so blocking the (shared) emulation
@@ -1699,7 +1723,7 @@ index 13e88b9d..16f0b1a0 100644
  static bool make_video_layout(const struct unix_video_frame *frame, const struct gfx_filterdata *filter,
      int output_width, int output_height, struct unix_video_layout *layout)
  {
-@@ -684,10 +885,111 @@ static bool make_video_layout(const struct unix_video_frame *frame, const struct
+@@ -684,10 +909,137 @@ static bool make_video_layout(const struct unix_video_frame *frame, const struct
      get_window_pixel_scale(output_width, output_height, &layout->pixel_scale_x, &layout->pixel_scale_y);
  
      int status_height = std::max(1, (int)(statusbar_display_height() * layout->pixel_scale_y + 0.5f));
@@ -1737,10 +1761,36 @@ index 13e88b9d..16f0b1a0 100644
 +        if (sa_fits) {
 +            const float px = (float)output_width / (float)ww;
 +            const float py = (float)output_height / (float)wh;
-+            safe_x = (int)(sa.x * px);
-+            safe_y = (int)(sa.y * py);
-+            safe_w = (int)(sa.w * px);
-+            safe_h = (int)(sa.h * py);
++            float left = (float)sa.x, top = (float)sa.y;
++            float right = (float)(ww - sa.x - sa.w);
++            float bottom = (float)(wh - sa.y - sa.h);
++            /* iPhone Duo without a top inset: iOS reserves 34 pt for the
++             * home indicator and nothing at the top, so the picture hung
++             * from the top edge with its corners under the rounding. Split
++             * the reserve between top and bottom (no height lost, and 16 pt
++             * still clear the indicator), then move the sides in just far
++             * enough for the corners. The safe area alone never covers
++             * this: it does not know about the corners. */
++            const float indicator = 16.0f;
++            const float tl = s_corner_radius[0].load(std::memory_order_relaxed);
++            const float tr = s_corner_radius[1].load(std::memory_order_relaxed);
++            const float bl = s_corner_radius[2].load(std::memory_order_relaxed);
++            const float br = s_corner_radius[3].load(std::memory_order_relaxed);
++            if (unix_video_picture_mode == 2 && status_height <= 1) {
++                /* Fill runs to the bottom edge, under the (hidden) home
++                 * indicator; the corners crop it like any full-screen
++                 * video. With the LED bar shown it stays in the safe
++                 * rectangle, or the rounding would cut the LEDs. */
++                bottom = 0.0f;
++            } else if (tl + tr + bl + br > 0.0f && top < 1.0f && bottom >= 2.0f * indicator) {
++                top = bottom = (top + bottom) / 2.0f;
++                left = std::max({ left, corner_side_inset(tl, top), corner_side_inset(bl, bottom) });
++                right = std::max({ right, corner_side_inset(tr, top), corner_side_inset(br, bottom) });
++            }
++            safe_x = (int)(left * px);
++            safe_y = (int)(top * py);
++            safe_w = std::max(1, (int)(((float)ww - left - right) * px));
++            safe_h = std::max(1, (int)(((float)wh - top - bottom) * py));
 +        }
 +    }
 +#endif
@@ -1794,27 +1844,27 @@ index 13e88b9d..16f0b1a0 100644
 +        if (output_width != last_ow || output_height != last_oh ||
 +            safe_w != last_sw || safe_h != last_sh ||
 +            frame_area_height != last_fa || status_height != last_st ||
-+            (unix_video_aspect_fit ? 1 : 0) != last_fit ||
++            unix_video_picture_mode != last_fit ||
 +            frame->width != last_sfw || frame->height != last_sfh ||
 +            insets.bottom != last_insets.bottom || insets.right != last_insets.right) {
 +            last_ow = output_width; last_oh = output_height;
 +            last_sw = safe_w; last_sh = safe_h;
 +            last_fa = frame_area_height; last_st = status_height;
 +            last_insets = insets;
-+            last_fit = unix_video_aspect_fit ? 1 : 0;
++            last_fit = unix_video_picture_mode;
 +            last_sfw = frame->width; last_sfh = frame->height;
 +            write_log(_T("iPadUAE layout: out=%dx%d safe=%d,%d %dx%d ")
 +                      _T("inset=%.3f right_inset=%.3f status=%d frame_area=%d src=%dx%d fit=%d\n"),
 +                      output_width, output_height, safe_x, safe_y, safe_w, safe_h,
 +                      insets.bottom, insets.right, status_height, frame_area_height,
-+                      frame->width, frame->height, unix_video_aspect_fit ? 1 : 0);
++                      frame->width, frame->height, unix_video_picture_mode);
 +        }
      }
 -    const int frame_area_height = std::max(1, output_height - status_height);
  
      SDL_FRect source_rect = filtered_frame_rect(frame, filter);
      SDL_FRect dst = {};
-@@ -696,37 +998,44 @@ static bool make_video_layout(const struct unix_video_frame *frame, const struct
+@@ -696,37 +1048,46 @@ static bool make_video_layout(const struct unix_video_frame *frame, const struct
      if (frame->filter_index == GF_RTG && mode == 2) { /* center */
          dst.w = source_rect.w * layout->pixel_scale_x;
          dst.h = source_rect.h * layout->pixel_scale_y;
@@ -1839,8 +1889,10 @@ index 13e88b9d..16f0b1a0 100644
          float draw_sy = sy;
  
 -        if (frame->filter_index == GF_RTG && mode == 1 && currprefs.win32_rtgscaleaspectratio) {
-+        if ((frame->filter_index == GF_RTG && mode == 1 && currprefs.win32_rtgscaleaspectratio) ||
-+            unix_video_aspect_fit) {
++        if (unix_video_picture_mode == 2) {
++            draw_sx = draw_sy = std::max(sx, sy);
++        } else if ((frame->filter_index == GF_RTG && mode == 1 && currprefs.win32_rtgscaleaspectratio) ||
++            unix_video_picture_mode == 1) {
              draw_sx = draw_sy = std::min(sx, sy);
          }
          dst.w = source_rect.w * draw_sx;
@@ -1869,7 +1921,7 @@ index 13e88b9d..16f0b1a0 100644
          (float)status_height
      };
      return true;
-@@ -762,6 +1071,16 @@ static void configured_window_size(int monitor_id, int *width, int *height)
+@@ -762,6 +1123,16 @@ static void configured_window_size(int monitor_id, int *width, int *height)
  static void auto_resize_window_for_rtg(const struct unix_video_frame *frame,
      const struct gfx_filterdata *filter)
  {
@@ -1886,7 +1938,7 @@ index 13e88b9d..16f0b1a0 100644
      if (!s_window || s_active_window_mode != UNIX_VIDEO_WINDOWED || !frame ||
          frame->filter_index != GF_RTG || frame->width <= 0 || frame->height <= 0) {
          s_auto_window_width = 0;
-@@ -938,7 +1257,19 @@ static bool update_status_pixels(int width)
+@@ -938,7 +1309,19 @@ static bool update_status_pixels(int width)
  
      init_status_colors();
      std::fill(s_status_pixels.begin(), s_status_pixels.end(), 0xffd4d0c8u);
@@ -1906,7 +1958,7 @@ index 13e88b9d..16f0b1a0 100644
      for (int y = 0; y < statusbar_source_height(); y++) {
          draw_status_line_single(
              0,
-@@ -1183,7 +1514,7 @@ static bool unix_gl_ensure_context(int width, int height)
+@@ -1183,7 +1566,7 @@ static bool unix_gl_ensure_context(int width, int height)
          return false;
      }
      SDL_GL_MakeCurrent(s_window, s_gl_context);
@@ -1915,7 +1967,7 @@ index 13e88b9d..16f0b1a0 100644
      if (!unix_gl_build_program()) {
          SDL_GL_DestroyContext(s_gl_context);
          s_gl_context = NULL;
-@@ -1334,6 +1665,17 @@ static bool unix_gl_upload_frame(const struct unix_video_frame *frame)
+@@ -1334,6 +1717,17 @@ static bool unix_gl_upload_frame(const struct unix_video_frame *frame)
      if (!unix_gl_ensure_textures(frame->width, frame->height, frame->pixbytes, frame->backbuffers)) {
          return false;
      }
@@ -1933,7 +1985,7 @@ index 13e88b9d..16f0b1a0 100644
      if (!s_gl_textures.empty()) {
          s_texture_index = (s_texture_index + 1) % (int)s_gl_textures.size();
          s_gl_texture = s_gl_textures[s_texture_index];
-@@ -1412,9 +1754,9 @@ static void unix_gl_present(const struct unix_video_frame *frame, const struct g
+@@ -1412,9 +1806,9 @@ static void unix_gl_present(const struct unix_video_frame *frame, const struct g
      unix_gl_draw_texture(s_gl_texture, layout.frame_dst, true, filter, frame->width, frame->height, scaler);
      glDisable(GL_SCISSOR_TEST);
  
@@ -1945,7 +1997,7 @@ index 13e88b9d..16f0b1a0 100644
      }
  
      SDL_GL_SwapWindow(s_window);
-@@ -1480,7 +1822,11 @@ static bool statusbar_logical_position(int window_x, int window_y, int *logical_
+@@ -1480,7 +1874,11 @@ static bool statusbar_logical_position(int window_x, int window_y, int *logical_
          return false;
      }
  
@@ -1958,7 +2010,7 @@ index 13e88b9d..16f0b1a0 100644
      const int logical_height = s_texture_height + statusbar_display_height();
      const int lx = window_x * logical_width / window_width;
      const int ly = window_y * logical_height / window_height;
-@@ -1728,7 +2074,7 @@ bool unix_video_init(int width, int height, int pixbytes)
+@@ -1728,7 +2126,7 @@ bool unix_video_init(int width, int height, int pixbytes)
              s_available = false;
              return false;
          }
@@ -1967,7 +2019,7 @@ index 13e88b9d..16f0b1a0 100644
          SDL_SetRenderDrawColor(s_renderer, 0, 0, 0, 255);
          SDL_RenderClear(s_renderer);
          SDL_RenderPresent(s_renderer);
-@@ -1736,7 +2082,15 @@ bool unix_video_init(int width, int height, int pixbytes)
+@@ -1736,7 +2134,15 @@ bool unix_video_init(int width, int height, int pixbytes)
  
      apply_window_mode();
  
@@ -1984,7 +2036,7 @@ index 13e88b9d..16f0b1a0 100644
  }
  
  void unix_video_shutdown(void)
-@@ -1744,6 +2098,7 @@ void unix_video_shutdown(void)
+@@ -1744,6 +2150,7 @@ void unix_video_shutdown(void)
      unix_input_release_keys();
      unix_video_set_mouse_grab(false);
  
@@ -1992,7 +2044,7 @@ index 13e88b9d..16f0b1a0 100644
      destroy_frame_textures();
      if (s_status_texture) {
          SDL_DestroyTexture(s_status_texture);
-@@ -1790,6 +2145,380 @@ void unix_video_shutdown(void)
+@@ -1790,6 +2197,380 @@ void unix_video_shutdown(void)
      s_available = false;
  }
  
@@ -2373,7 +2425,7 @@ index 13e88b9d..16f0b1a0 100644
  static int unix_video_poll_internal(bool *quit_requested, bool input_events)
  {
      SDL_Event event;
-@@ -1823,6 +2552,12 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1823,6 +2604,12 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
          got = 1;
      }
  
@@ -2386,7 +2438,7 @@ index 13e88b9d..16f0b1a0 100644
      while (SDL_PollEvent(&event)) {
          got = 1;
          switch (event.type) {
-@@ -1856,13 +2591,21 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1856,13 +2643,21 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (event.key.repeat) {
                  break;
              }
@@ -2409,7 +2461,7 @@ index 13e88b9d..16f0b1a0 100644
                  (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
                  unix_video_set_mouse_grab(false);
                  break;
-@@ -1870,6 +2613,52 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1870,6 +2665,52 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && s_mouse_grabbed) {
                  unix_video_set_mouse_grab(false);
              }
@@ -2462,7 +2514,7 @@ index 13e88b9d..16f0b1a0 100644
              unix_input_keyboard_key((int)event.key.scancode, event.key.type == SDL_EVENT_KEY_DOWN,
                  unix_input_lock_state_from_sdl(event.key.mod));
              break;
-@@ -1881,6 +2670,14 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1881,6 +2722,14 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                  s_suppressed_mouse_buttons &= event.motion.state;
                  break;
              }
@@ -2477,7 +2529,7 @@ index 13e88b9d..16f0b1a0 100644
              if (s_mouse_grabbed) {
                  unix_input_mouse_motion((int)event.motion.xrel, (int)event.motion.yrel);
              }
-@@ -1888,6 +2685,15 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1888,6 +2737,15 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
          case SDL_EVENT_MOUSE_BUTTON_DOWN:
          case SDL_EVENT_MOUSE_BUTTON_UP:
          {
@@ -2493,7 +2545,7 @@ index 13e88b9d..16f0b1a0 100644
              if (!input_events) {
                  break;
              }
-@@ -1915,9 +2721,20 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1915,9 +2773,20 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                      s_status_click_button = 0;
                      break;
                  }
@@ -2515,7 +2567,7 @@ index 13e88b9d..16f0b1a0 100644
                  unix_input_mouse_button(button, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
              }
              break;
-@@ -1926,14 +2743,289 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1926,14 +2795,289 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (!input_events) {
                  break;
              }
@@ -2807,7 +2859,7 @@ index 13e88b9d..16f0b1a0 100644
          case SDL_EVENT_JOYSTICK_ADDED:
          case SDL_EVENT_JOYSTICK_REMOVED:
          case SDL_EVENT_GAMEPAD_ADDED:
-@@ -1962,6 +3054,166 @@ int unix_video_poll_window_events(bool *quit_requested)
+@@ -1962,6 +3106,166 @@ int unix_video_poll_window_events(bool *quit_requested)
      return unix_video_poll_internal(quit_requested, false);
  }
  
@@ -2974,7 +3026,7 @@ index 13e88b9d..16f0b1a0 100644
  static void unix_video_present_on_event_thread(const struct unix_video_frame *frame)
  {
      if (!frame || !frame->pixels || frame->width <= 0 || frame->height <= 0 || frame->rowbytes <= 0) {
-@@ -1981,15 +3233,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -1981,15 +3285,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
      if (!ensure_texture(frame->width, frame->height, frame->pixbytes, frame->backbuffers)) {
          return;
      }
@@ -3005,7 +3057,7 @@ index 13e88b9d..16f0b1a0 100644
      SDL_SetRenderLogicalPresentation(s_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
      int output_width = 0;
      int output_height = 0;
-@@ -2006,10 +3269,19 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -2006,10 +3321,19 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
      render_scanline_overlay(filter, &layout.frame_dst);
      SDL_SetRenderClipRect(s_renderer, NULL);
  

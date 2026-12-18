@@ -46,7 +46,7 @@ struct SideRail: Equatable {
     var horizontal: HorizontalAlignment { edge == .trailing ? .trailing : .leading }
 }
 
-/// Reads the column from SDL's window, the one the picture is laid out in.
+/// Reads the column and the corner radii from SDL's window, the one the picture is laid out in.
 /// The overlay window cannot be asked: it hides the status bar, and open in
 /// landscape iOS then gives it the full width while the picture still
 /// leaves the column free.
@@ -59,6 +59,9 @@ final class SideRailProbe: UIView {
         probe.isUserInteractionEnabled = false
         probe.isAccessibilityElement = false
         probe.backgroundColor = .clear
+        if #available(iOS 26.0, *) {
+            probe.cornerConfiguration = .corners(radius: .containerConcentric())
+        }
         host.addSubview(probe)
         SystemKeyboard.install(in: host)
     }
@@ -75,6 +78,12 @@ final class SideRailProbe: UIView {
             occlusions = reservedRegions(kind: .occlusion).map(\.frame)
         }
         let rail = SideRail(insets: safeAreaInsets, occlusions: occlusions, in: bounds.size)
+        if #available(iOS 26.0, *) {
+            ipaduae_set_corner_radii(Float(effectiveRadius(corner: .topLeft)),
+                                     Float(effectiveRadius(corner: .topRight)),
+                                     Float(effectiveRadius(corner: .bottomLeft)),
+                                     Float(effectiveRadius(corner: .bottomRight)))
+        }
         // Not from inside a layout pass: this publishes to SwiftUI.
         DispatchQueue.main.async { OverlayState.shared.setSideRail(rail) }
     }

@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.3 — build 20261218 (branch duo-followups), not uploaded yet; ASC record created 2026-12-18 (PREPARE_FOR_SUBMISSION), What's New + promo pushed and read back (en/de)
+## 0.8.3 — build 20261219 (branch duo-followups), not uploaded yet; 20261218 is on TestFlight (VALID). ASC record created 2026-12-18, What's New + promo pushed and read back (en/de)
 
 For Jan's stream on the iPhone Duo. The store still has 0.8.0, so this
 What's New also covers 0.8.1 and 0.8.2 (TestFlight only).
@@ -123,6 +123,7 @@ en-US What's New, draft:
     • iPhone Duo: closed, or open in landscape, the buttons now sit in the column beside the Amiga picture instead of on top of it. Half open on a table, every control sits below the fold.
     • CPU speed: Original, 2× or Maximum (Menu › Machine). 2× doubles the speed and stays far cooler than Maximum. In Low Power Mode, Amigo runs at Original speed.
     • Full screen: the status bar is hidden while the Amiga runs. Menu › Display › Show Status Bar brings it back.
+    • Fit or Fill: the arrow button switches between the whole picture and a larger one that covers the screen down to the bottom edge. Stretch is still in Menu › Display. On the iPhone Duo, Fit now stays clear of the rounded corners.
     • Apple keyboard: prefer the standard iOS keyboard? Menu › Input & Overlays › Keyboard. An extra row adds Esc, Ctrl, the Amiga keys, cursor keys and F1–F10.
     • Settings explain themselves: display, input, machine and controller settings now say what they do, and descriptions that were invisible on iOS 27 are back.
     • 1:1 mouse and touch: clicks land where you point, not at the previous position.
@@ -134,6 +135,7 @@ de-DE What's New, draft:
     • iPhone Duo: Zugeklappt oder aufgeklappt im Querformat liegen die Tasten jetzt in der Spalte neben dem Amiga-Bild statt darauf. Halb geöffnet auf dem Tisch liegen alle Bedienelemente unterhalb des Falzes.
     • CPU-Geschwindigkeit: Original, 2× oder Maximum (Menü › Machine). 2× verdoppelt das Tempo und bleibt deutlich kühler als Maximum. Im Stromsparmodus läuft Amigo mit Original-Geschwindigkeit.
     • Vollbild: Die Statusleiste ist ausgeblendet, solange der Amiga läuft. Menü › Display › Show Status Bar bringt sie zurück.
+    • Fit oder Fill: Die Pfeiltaste wechselt zwischen dem ganzen Bild und einem größeren, das den Bildschirm bis zum unteren Rand füllt. Stretch gibt es weiterhin unter Menü › Display. Auf dem iPhone Duo bleibt Fit jetzt frei von den runden Ecken.
     • Apple-Tastatur: Lieber die normale iOS-Tastatur? Menü › Input & Overlays › Keyboard. Eine Zusatzzeile bringt Esc, Ctrl, die Amiga-Tasten, Cursortasten und F1–F10.
     • Einstellungen erklären sich selbst: Bei Anzeige, Eingabe, Maschine und Controller steht jetzt, was sie tun, und unter iOS 27 unsichtbare Beschreibungen sind wieder da.
     • 1:1-Maus und Touch: Klicks landen dort, wo du hinzeigst, nicht an der vorherigen Position.
@@ -160,6 +162,12 @@ TestFlight (What to Test), for Mirco on the iPhone Duo:
     4. 1:1 mouse: tap icons and gadgets. Does every tap hit its target?
     5. Disk button: please tap it a lot. If Amigo crashes, open it again
        and send Files › Amigo › amigo-log.prev.txt.
+    6. Picture: the arrow button switches between Fit and Fill. Fit: no
+       corner cut off, same margin at the top and bottom. Fill: the picture
+       reaches the bottom edge. Is the home indicator in the way?
+    7. Menu › Display › Show Status Bar: On. Clock and battery should sit
+       above the buttons in the side column. Too crowded? What happens
+       with a Live Activity running?
 
 ## 0.8.2 — build 20261211 from `9e1e645` (branch duo-followups), on TestFlight (uploaded 2026-12-11 06:32 PST, VALID)
 

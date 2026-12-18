@@ -162,7 +162,8 @@ Safe Area / Fullscreen*.
 
 **Too much black around the picture on an iPhone in portrait.** A 4:3 Amiga
 screen cannot fill a tall phone screen. Rotate to landscape, or use
-*Picture: Stretch*.
+*Picture: Stretch*. The arrow button on the screen switches between Fit (the
+whole picture) and Fill (covers the screen, cuts off the edges).
 
 **Right-click.** Two-finger tap. With a Pencil, double-tap (Pencil 2 / Pro)
 or squeeze (Pencil Pro). With a mouse, the right button.
@@ -191,7 +192,7 @@ Tap the **gear** (top-right; it fades while you work — tap to bring it back):
 - **Save States…** — three slots plus a five-minute autosave
 - **iCloud Sync…** — configurations and save states across your devices
 - **Clipboard…** — copy and paste between iOS and the Amiga
-- **Display…** — Picture Fit/Stretch, CRT scanlines, Safe Area/Fullscreen,
+- **Display…** — Picture Fit/Fill/Stretch, CRT scanlines, Safe Area/Fullscreen,
   RTG Accel, LED bar, TV Out
 - **Input & Overlays…** — Amiga keyboard, function keys, numpad, virtual
   joystick, keyboard style, 1:1 Mouse, Pencil pressure, serial tablet,
