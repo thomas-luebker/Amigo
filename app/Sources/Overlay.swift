@@ -113,6 +113,7 @@ final class OverlayInstaller {
         overlayWindow = window
         host.setNeedsStatusBarAppearanceUpdate()
         host.setNeedsUpdateOfHomeIndicatorAutoHidden()
+        SideRailProbe.install(on: scene, below: window)
         PencilHoverDriver.shared.install(on: scene)
         installAutosave()
         installDebugHooks()
@@ -485,6 +486,15 @@ final class OverlayState: ObservableObject {
         if pictureFitChanged { applyPictureFit() }
     }
 
+    /// The Duo's side column, nil everywhere else. Set by SideRailProbe.
+    @Published private(set) var sideRail: SideRail?
+
+    func setSideRail(_ rail: SideRail?) {
+        guard rail != sideRail else { return }
+        sideRail = rail
+        ipaduae_log_event("side column \(rail.map { "\($0.edge) \(Int($0.width)) top \(Int($0.top)) bottom \(Int($0.bottom))" } ?? "none")")
+    }
+
     func applyPictureInset() {
         if let layout = foldLayout {
             ipaduae_set_picture_insets(Float(layout.bottomInset), Float(layout.rightInset))
@@ -596,6 +606,13 @@ struct OverlayRoot: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
     }
 
+    /// Faded buttons nearly vanish so they do not cover the picture. In the
+    /// side column they cover nothing, so they stay readable there.
+    private var idleOpacity: Double {
+        state.sideRail != nil && state.foldLayout?.posture != .tabletop
+            && !state.fullscreenDisplay ? 0.6 : 0.18
+    }
+
     /// The menu button. `id` keeps the corner and tabletop copies apart in
     /// interactiveRects: when the posture changes, the old copy's
     /// onDisappear must not remove the new copy's rect.
@@ -607,19 +624,13 @@ struct OverlayRoot: View {
             NSLog("iPadUAE overlay: menu %@", expanded ? "opened" : "closed")
             wake()
         } label: {
-            Image(systemName: expanded ? "xmark" : "gearshape.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 40, height: 40)
-                .background((expanded ? Color.red.opacity(0.7)
-                                     : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: expanded ? "xmark" : "gearshape.fill", on: expanded)
         }
         .buttonStyle(.plain)
         // Stay fully visible (skip the idle fade) while the
         // first-run hint is pointing at this exact button.
-        .opacity(expanded ? 1.0 : (faded && !state.showFirstRunHint ? 0.18 : 0.85))
+        .accessibilityLabel(expanded ? "Close Menu" : "Menu")
+        .opacity(expanded ? 1.0 : (faded && !state.showFirstRunHint ? idleOpacity : 0.85))
         .interactiveArea(id)
         .onAppear(perform: wake)
     }
@@ -630,7 +641,8 @@ struct OverlayRoot: View {
             HStack(spacing: 6) {
                 Text("Tap here to add a disk or hard drive")
                     .font(.footnote.weight(.medium))
-                Image(systemName: "arrow.turn.right.up")
+                Image(systemName: state.sideRail == nil ? "arrow.turn.right.up"
+                      : (state.sideRail?.edge == .leading ? "arrow.left" : "arrow.right"))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
@@ -698,8 +710,8 @@ struct OverlayRoot: View {
             if !pane.isEmpty {
                 ZStack(alignment: .top) {
                     HStack(alignment: .top, spacing: 8) {
-                        QuickDisplay(faded: faded, wake: wake, inline: true)
-                        QuickControls(faded: faded, wake: wake, inline: true)
+                        QuickDisplay(faded: faded, wake: wake, placement: .strip)
+                        QuickControls(faded: faded, wake: wake, placement: .strip)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -754,7 +766,56 @@ struct OverlayRoot: View {
 
     private var bookTrailingInset: CGFloat {
         guard let fold = state.foldLayout, fold.posture == .book else { return 0 }
-        return fold.window.maxX - fold.crease.minX
+        // Measured from the window edge; the content already ends at the
+        // side column.
+        let column = state.sideRail?.edge == .trailing ? state.sideRail?.width ?? 0 : 0
+        return fold.window.maxX - fold.crease.minX - column
+    }
+
+    /// The overlay controls in the Duo's side column. Top to bottom: menu
+    /// and picture fit below the camera, keyboard and disk within thumb
+    /// reach. Gear and disk keep the corners they have everywhere else, and
+    /// the panels open next to the column.
+    private func railControls(_ rail: SideRail, size: CGSize, insets: EdgeInsets) -> some View {
+        let placement = OverlayPlacement.rail(rail)
+        let top = max(8, rail.top - insets.top)
+        let bottom = max(8, rail.bottom - insets.bottom)
+        let panelHeight = max(80, size.height - 16)
+        return ZStack {
+            QuickDisplay(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
+                .padding(.top, top + OverlayCircle.target + 8)
+            QuickControls(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
+                .padding(.bottom, bottom + OverlayCircle.target + 8)
+            gearButton(id: "rail-gear")
+                .frame(width: rail.width)
+                .padding(.top, top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
+            QuickDisk(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity,
+                      railPanelHeight: panelHeight, railBottom: bottom)
+            VStack(alignment: rail.horizontal, spacing: 8) {
+                // Next to the gear the hint points at.
+                notices.padding(.top, expanded ? 0 : top)
+                if expanded {
+                    ControlPanel()
+                        .frame(width: min(352, size.width - rail.width - 16))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        .shadow(radius: 8)
+                        .interactiveArea("rail-panel")
+                        .padding(.top, 8)
+                }
+            }
+            .padding(rail.edgeSet, rail.width + 4)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
+        }
+        .onChange(of: state.expanded) {
+            if state.expanded { state.diskExpanded = false }
+        }
+        .onChange(of: state.diskExpanded) {
+            if state.diskExpanded { state.expanded = false }
+        }
     }
 
     var body: some View {
@@ -762,12 +823,40 @@ struct OverlayRoot: View {
         // moves into the lower pane (tabletopControls), next to the
         // keyboard and joystick, instead of its usual corner.
         let tabletop = state.foldLayout?.posture == .tabletop
-        ZStack {
-            if #available(iOS 27.1, *) {
-                FoldObserver()
-            }
+        let rail = tabletop ? nil : state.sideRail
+        GeometryReader { geo in
+            let inset = rail?.edge == .leading ? geo.safeAreaInsets.leading
+                                               : geo.safeAreaInsets.trailing
+            ZStack {
+                if #available(iOS 27.1, *) {
+                    FoldObserver()
+                }
 
-            if !tabletop {
+                content(tabletop: tabletop, rail: rail)
+                    // Keep the input overlays off the column when the
+                    // overlay window's own safe area does not.
+                    .padding(rail?.edgeSet ?? [], max(0, (rail?.width ?? 0) - inset))
+
+                if let rail {
+                    railControls(rail,
+                                 size: CGSize(width: geo.size.width + inset, height: geo.size.height),
+                                 insets: geo.safeAreaInsets)
+                        // Out of the safe area, into the column.
+                        .padding(rail.edgeSet, -inset)
+                        .zIndex(10)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .tint(.red)
+        .onChange(of: state.keyboardOverlayStyle) {
+            state.applyPictureInset()
+        }
+    }
+
+    private func content(tabletop: Bool, rail: SideRail?) -> some View {
+        ZStack {
+            if !tabletop && rail == nil {
                 VStack(alignment: .trailing, spacing: 8) {
                     gearButton(id: "gear")
 
@@ -786,8 +875,8 @@ struct OverlayRoot: View {
                 // Inset from the top-right corner so the gear/close button clears
                 // the rounded corner and is comfortably reachable (was flush in
                 // the corner, too tight on 11" iPads).
-                .padding(.top, 10)
-                .padding(.trailing, 18)
+                .padding(.top, 8)
+                .padding(.trailing, 16)
                 .padding(.bottom, 12)
                 // The menu must always draw (and hit-test) above the input
                 // overlays — a keyboard covering the open menu makes it unusable.
@@ -799,7 +888,7 @@ struct OverlayRoot: View {
             if let fold = state.foldLayout, fold.posture == .tabletop {
                 tabletopControls(fold: fold)
                     .zIndex(10)
-            } else {
+            } else if rail == nil {
                 QuickControls(faded: faded, wake: wake)
                     .zIndex(9)
                 QuickDisk(faded: faded, wake: wake)
@@ -913,10 +1002,6 @@ struct OverlayRoot: View {
                 .padding(.trailing, bookTrailingInset)
                 .opacity(state.overlayOpacity)
             }
-        }
-        .tint(.red)
-        .onChange(of: state.keyboardOverlayStyle) {
-            state.applyPictureInset()
         }
     }
 }
@@ -1066,22 +1151,28 @@ struct QuickControls: View {
     @ObservedObject private var state = OverlayState.shared
     let faded: Bool
     let wake: () -> Void
-    /// Tabletop: laid out as a row in the lower pane by OverlayRoot.
-    var inline = false
+    var placement = OverlayPlacement.corner
+    var idleOpacity = 0.18
 
     private var bottomPadding: CGFloat { overlayBottomClearance(state) }
 
     var body: some View {
-        if inline {
+        if let rail = placement.rail {
+            RailRow(rail: rail) { keyboardButton } extras: {
+                if state.quickExpanded { extraButtons }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: Alignment(horizontal: rail.horizontal, vertical: .bottom))
+        } else if placement == .strip {
             // Tabletop strip: a row, expanding to the right, so nothing
             // grows up across the crease.
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 keyboardButton
                 if state.quickExpanded { extraButtons }
             }
             .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 Spacer(minLength: 0)
 
                 if state.quickExpanded { extraButtons }
@@ -1089,8 +1180,8 @@ struct QuickControls: View {
                 keyboardButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.leading, 18)
-            .padding(.bottom, bottomPadding)
+            .padding(.leading, 16)
+            .padding(.bottom, bottomPadding - 2)
             .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
             .animation(.easeOut(duration: 0.2), value: state.showJoystick)
         }
@@ -1098,16 +1189,16 @@ struct QuickControls: View {
 
     /// interactiveRects key. The tabletop copy uses its own ids so the
     /// corner copy's onDisappear cannot remove its rects on a posture change.
-    private func areaID(_ id: String) -> String { inline ? "tt-" + id : id }
+    private func areaID(_ id: String) -> String { placement.idPrefix + id }
 
     @ViewBuilder private var extraButtons: some View {
-        quickButton("number.square", on: state.showNumpad, id: areaID("quick-numpad")) {
+        quickButton("number.square", "Numeric Keypad", on: state.showNumpad, id: areaID("quick-numpad")) {
             state.showNumpad.toggle()
         }
-        quickButton("f.cursive", on: state.showFKeys, id: areaID("quick-fkeys")) {
+        quickButton("f.cursive", "Function Keys", on: state.showFKeys, id: areaID("quick-fkeys")) {
             state.showFKeys.toggle()
         }
-        quickButton("gamecontroller", on: state.showJoystick, id: areaID("quick-joy")) {
+        quickButton("gamecontroller", "Joystick", on: state.showJoystick, id: areaID("quick-joy")) {
             state.showJoystick.toggle()
         }
     }
@@ -1119,14 +1210,8 @@ struct QuickControls: View {
             state.showKeyboard.toggle()
             wake()
         } label: {
-            Image(systemName: state.showKeyboard ? "keyboard.chevron.compact.down" : "keyboard")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 40, height: 40)
-                .background((state.showKeyboard ? Color.red.opacity(0.7)
-                                                : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: state.showKeyboard ? "keyboard.chevron.compact.down" : "keyboard",
+                          on: state.showKeyboard)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
@@ -1135,27 +1220,30 @@ struct QuickControls: View {
                 wake()
             }
         )
-        .opacity(state.showKeyboard || state.quickExpanded ? 1.0 : (faded ? 0.18 : 0.85))
+        .accessibilityLabel(state.showKeyboard ? "Hide Keyboard" : "Show Keyboard")
+        .accessibilityAction(named: "More Input Controls") { state.quickExpanded.toggle() }
+        .opacity(state.showKeyboard || state.quickExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
         .interactiveArea(areaID("quick-keyboard"))
     }
 
-    private func quickButton(_ icon: String, on: Bool, id: String,
+    /// The edge the extras slide in from in the side column.
+    private var railEdge: Edge? {
+        placement.rail.map { $0.edge == .trailing ? .trailing : .leading }
+    }
+
+    private func quickButton(_ icon: String, _ label: String, on: Bool, id: String,
                              action: @escaping () -> Void) -> some View {
         Button {
             action()
             wake()
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 34, height: 34)
-                .background((on ? Color.red.opacity(0.7) : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: icon, on: on, small: true)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: inline ? .leading : .bottom)))
+        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip ? .leading : .bottom))))
     }
 }
 
@@ -1180,19 +1268,26 @@ struct QuickDisplay: View {
     @ObservedObject private var state = OverlayState.shared
     let faded: Bool
     let wake: () -> Void
-    /// Tabletop: laid out as a row in the lower pane by OverlayRoot.
-    var inline = false
+    var placement = OverlayPlacement.corner
+    var idleOpacity = 0.18
 
     var body: some View {
-        if inline {
+        if let rail = placement.rail {
+            RailRow(rail: rail) { fitButton } extras: {
+                if state.quickDisplayExpanded { extraButtons }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
+            .animation(.easeOut(duration: 0.2), value: state.pictureFits)
+        } else if placement == .strip {
             // Tabletop strip: a row, expanding to the right.
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 fitButton
                 if state.quickDisplayExpanded { extraButtons }
             }
             .animation(.easeOut(duration: 0.2), value: state.pictureFits)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 fitButton
 
                 if state.quickDisplayExpanded { extraButtons }
@@ -1200,29 +1295,23 @@ struct QuickDisplay: View {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.top, 10)
-            .padding(.leading, 18)
+            .padding(.top, 8)
+            .padding(.leading, 16)
             .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
             .animation(.easeOut(duration: 0.2), value: state.pictureFits)
         }
     }
 
     /// See QuickControls.areaID.
-    private func areaID(_ id: String) -> String { inline ? "tt-" + id : id }
+    private func areaID(_ id: String) -> String { placement.idPrefix + id }
 
     private var fitButton: some View {
         Button {
             state.togglePictureFit()
             wake()
         } label: {
-            Image(systemName: state.pictureFits ? "aspectratio" : "aspectratio.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 40, height: 40)
-                .background((state.pictureFits ? Color.red.opacity(0.7)
-                                             : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: state.pictureFits ? "aspectratio" : "aspectratio.fill",
+                          on: state.pictureFits)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
@@ -1231,24 +1320,26 @@ struct QuickDisplay: View {
                 wake()
             }
         )
-        .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? 0.18 : 0.85))
+        .accessibilityLabel(state.pictureFits ? "Stretch Picture" : "Fit Picture")
+        .accessibilityAction(named: "More Display Controls") { state.quickDisplayExpanded.toggle() }
+        .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
         .interactiveArea(areaID("quick-display"))
     }
 
     @ViewBuilder private var extraButtons: some View {
-        quickButton(state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
+        quickButton(state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle", "Use Full Screen",
                     on: state.fullscreenDisplay, id: areaID("quick-fullscreen")) {
             state.fullscreenDisplay.toggle()
             UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
             ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
         }
-        quickButton(state.crtLevel > 0 ? "tv.fill" : "tv",
+        quickButton(state.crtLevel > 0 ? "tv.fill" : "tv", "CRT Scanlines",
                     on: state.crtLevel > 0, id: areaID("quick-crt")) {
             // Same 4-step cycle as the menu row; crtLevel's didSet
             // persists and pushes to the core.
             state.crtLevel = (state.crtLevel + 1) % 4
         }
-        quickButton(state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1",
+        quickButton(state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1", "Status LEDs",
                     on: state.showLEDs, id: areaID("quick-leds")) {
             state.showLEDs.toggle()
             UserDefaults.standard.set(state.showLEDs, forKey: "showLEDs")
@@ -1257,23 +1348,24 @@ struct QuickDisplay: View {
         }
     }
 
-    private func quickButton(_ icon: String, on: Bool, id: String,
+    /// The edge the extras slide in from in the side column.
+    private var railEdge: Edge? {
+        placement.rail.map { $0.edge == .trailing ? .trailing : .leading }
+    }
+
+    private func quickButton(_ icon: String, _ label: String, on: Bool, id: String,
                              action: @escaping () -> Void) -> some View {
         Button {
             action()
             wake()
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 34, height: 34)
-                .background((on ? Color.red.opacity(0.7) : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: icon, on: on, small: true)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: inline ? .leading : .top)))
+        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip ? .leading : .top))))
     }
 }
 
@@ -1293,6 +1385,12 @@ struct QuickDisk: View {
     /// Tabletop: set by OverlayRoot to the room below the strip; the
     /// button then lays out inline and the panel opens downward.
     var inlinePanelHeight: CGFloat? = nil
+    var placement = OverlayPlacement.corner
+    var idleOpacity = 0.18
+    /// Side column: the most height the panel may take.
+    var railPanelHeight: CGFloat = .infinity
+    /// Side column: room to leave below the button.
+    var railBottom: CGFloat = 8
 
     @State private var drive = 0
     @State private var showingCDs = false
@@ -1320,7 +1418,26 @@ struct QuickDisk: View {
     }
 
     var body: some View {
-        if let panelHeight = inlinePanelHeight {
+        if let rail = placement.rail {
+            let corner = Alignment(horizontal: rail.horizontal, vertical: .bottom)
+            ZStack(alignment: corner) {
+                diskButton
+                    .frame(width: rail.width)
+                    .padding(.bottom, railBottom)
+                if state.diskExpanded {
+                    panel
+                        .frame(width: 300)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .shadow(radius: 8)
+                        .interactiveArea("rail-disk-panel")
+                        .frame(maxHeight: railPanelHeight, alignment: .bottom)
+                        .padding(.bottom, 8)
+                        .padding(rail.edgeSet, rail.width + 4)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
+        } else if let panelHeight = inlinePanelHeight {
             // Tabletop: the button sits in the lower pane's strip and the
             // panel opens downward, over the keyboard, never up across the
             // crease. Its list is the flexible part and shrinks to fit.
@@ -1352,8 +1469,8 @@ struct QuickDisk: View {
                 diskButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .padding(.trailing, 18)
-            .padding(.bottom, overlayBottomClearance(state))
+            .padding(.trailing, 16)
+            .padding(.bottom, overlayBottomClearance(state) - 2)
             .animation(.easeOut(duration: 0.2), value: state.showKeyboard)
             .animation(.easeOut(duration: 0.2), value: state.showJoystick)
         }
@@ -1365,18 +1482,13 @@ struct QuickDisk: View {
             refresh += 1
             wake()
         } label: {
-            Image(systemName: state.diskExpanded ? "xmark" : "opticaldiscdrive")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 40, height: 40)
-                .background((state.diskExpanded ? Color.red.opacity(0.7)
-                                                : Color.black.opacity(0.35)), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-                .contentShape(Circle())
+            OverlayCircle(icon: state.diskExpanded ? "xmark" : "opticaldiscdrive",
+                          on: state.diskExpanded)
         }
         .buttonStyle(.plain)
-        .opacity(state.diskExpanded ? 1.0 : (faded ? 0.18 : 0.85))
-        .interactiveArea(inlinePanelHeight == nil ? "disk-button" : "tt-disk-button")
+        .accessibilityLabel(state.diskExpanded ? "Close Disks" : "Disks")
+        .opacity(state.diskExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
+        .interactiveArea(inlinePanelHeight == nil ? placement.idPrefix + "disk-button" : "tt-disk-button")
     }
 
     private var panel: some View {

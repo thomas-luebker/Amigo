@@ -40,6 +40,21 @@ struct Key: Identifiable {
     let code: Int
     var width: CGFloat = 1
     var modifier = false
+
+    /// What VoiceOver says for keys whose cap is a symbol or short form.
+    var spokenLabel: String {
+        switch code {
+        case SC.lamiga: return "Left Amiga"
+        case SC.ramiga: return "Right Amiga"
+        case SC.up: return "Up Arrow"
+        case SC.down: return "Down Arrow"
+        case SC.left: return "Left Arrow"
+        case SC.right: return "Right Arrow"
+        case SC.backspace: return "Backspace"
+        case SC.kpEnter: return "Enter"
+        default: return label
+        }
+    }
 }
 
 struct AmigaKeyboardView: View {
@@ -176,6 +191,17 @@ struct KeyButton: View {
                         }
                     }
             )
+            .accessibilityElement()
+            .accessibilityLabel(key.spokenLabel)
+            .accessibilityAddTraits(latched ? [.isKeyboardKey, .isSelected] : .isKeyboardKey)
+            .accessibilityAction {
+                if key.modifier {
+                    latched.toggle()
+                    ipaduae_send_key(Int32(key.code), latched ? 1 : 0)
+                } else {
+                    sendKeyTap(key.code, delay: 0)
+                }
+            }
             .onDisappear {
                 if key.modifier ? latched : pressed {
                     ipaduae_send_key(Int32(key.code), 0)
@@ -266,9 +292,11 @@ struct VirtualJoystickView: View {
         HStack {
             // D-pad: drag anywhere in the circle; 8-way via dead zone.
             Circle()
-                .fill(.white.opacity(0.12))
+                .fill(.white.opacity(activeCodes.isEmpty ? 0.12 : 0.24))
                 .frame(width: dpadSize, height: dpadSize)
-                .overlay(Circle().stroke(.red.opacity(0.5), lineWidth: 2))
+                .overlay(Circle().stroke(.red.opacity(activeCodes.isEmpty ? 0.5 : 0.9), lineWidth: 2))
+                .accessibilityElement()
+                .accessibilityLabel("Joystick")
                 .interactiveArea("joy-dpad")
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -287,7 +315,7 @@ struct VirtualJoystickView: View {
             Spacer()
             // Fire button (right Ctrl in layout B).
             Circle()
-                .fill(.red.opacity(0.55))
+                .fill(.red.opacity(firePressed ? 0.95 : 0.55))
                 .frame(width: fireSize, height: fireSize)
                 .overlay(
                     VStack(spacing: 1) {
@@ -299,6 +327,8 @@ struct VirtualJoystickView: View {
                         }
                     }
                 )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Fire")
                 .interactiveArea("joy-fire")
                 .gesture(
                     DragGesture(minimumDistance: 0)
