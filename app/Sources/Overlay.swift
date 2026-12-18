@@ -44,7 +44,7 @@ final class PassthroughWindow: UIWindow {
             return super.hitTest(point, with: event)
         }
         let rects = OverlayState.shared.interactiveRects
-        guard rects.values.contains(where: { $0.insetBy(dx: -8, dy: -8).contains(point) }) else {
+        guard rects.values.contains(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) else {
             return nil
         }
         return super.hitTest(point, with: event)
@@ -52,17 +52,21 @@ final class PassthroughWindow: UIWindow {
 }
 
 /// Reports a view's global frame into OverlayState so PassthroughWindow can
-/// route touches; removes it when the view disappears.
+/// route touches; removes it when the view disappears. SwiftUI may build
+/// the replacement before the old copy disappears (the Duo's side column
+/// changing sides), so a copy only removes the entry it wrote itself.
 struct InteractiveArea: ViewModifier {
     let id: String
+    @State private var owner = UUID()
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { geo in
                 geo.frame(in: .global)
             } action: { frame in
-                OverlayState.shared.interactiveRects[id] = frame
+                OverlayState.shared.interactiveRects[id] = (owner, frame)
             }
             .onDisappear {
+                guard OverlayState.shared.interactiveRects[id]?.owner == owner else { return }
                 OverlayState.shared.interactiveRects.removeValue(forKey: id)
             }
     }
@@ -249,6 +253,14 @@ final class OverlayInstaller {
             DispatchQueue.main.async { OverlayInstaller.runDebugMouseScript() }
         }, mouseName, nil, .deliverImmediately)
         #endif
+
+        // Which controls PassthroughWindow lets touches through to.
+        let areasName = "de.amiga-imager.uae.logAreas" as CFString
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async {
+                ipaduae_log_event("areas " + OverlayState.shared.interactiveRects.keys.sorted().joined(separator: " "))
+            }
+        }, areasName, nil, .deliverImmediately)
 
         // What a tap on the Fit/Fill button does, for recording the zoom.
         let zoomName = "de.amiga-imager.uae.toggleZoom" as CFString
@@ -635,7 +647,7 @@ final class OverlayState: ObservableObject {
     /// Global frames of touch-interactive overlay elements, keyed by id.
     /// Read by PassthroughWindow.hitTest on every touch; written from
     /// SwiftUI geometry callbacks. Main-thread only.
-    var interactiveRects: [String: CGRect] = [:]
+    var interactiveRects: [String: (owner: UUID, frame: CGRect)] = [:]
 
     /// Shown once, on a genuinely fresh install: with no hard drive and no
     /// floppy configured, AROS boots to its own "Waiting for bootable

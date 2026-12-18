@@ -63,6 +63,11 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   the drawn picture for 0.25 s on the button's curve; pointer mapping uses the
   final rectangle at once. Off with Reduce Motion, for automatic changes and
   when the window size changes. Debug hook `toggleZoom`.
+- [x] **Picture and keyboard buttons dead after rotating the closed Duo** (Thomas,
+  0.8.4 20261220; 0.8.3 has it too). When the side column changes sides,
+  `RailRow` rebuilds the button, and the old copy's `onDisappear` removed the
+  new copy's touch area. `InteractiveArea` now only removes its own entry.
+  Tested with real taps over 8 rotations. Debug hook `logAreas`.
 - [ ] Scanlines are not drawn on an external display (never were).
 
 ## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, in 0.8.3)
