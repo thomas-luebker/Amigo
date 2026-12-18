@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, attached to the 0.8.3 draft (PREPARE_FOR_SUBMISSION, not submitted); What's New + promo pushed and read back (en/de)
+## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, submitted for review 2026-12-18 17:42 UTC (WAITING_FOR_REVIEW, tag `v0.8.3`); What's New + promo pushed and read back (en/de)
 
 For Jan's stream on the iPhone Duo. The store still has 0.8.0, so this
 What's New also covers 0.8.1 and 0.8.2 (TestFlight only).
