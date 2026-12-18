@@ -113,6 +113,46 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
+## 0.8.3 — build 20261218 (branch duo-followups), not uploaded yet
+
+For Jan's stream on the iPhone Duo. The store still has 0.8.0, so this
+What's New also covers 0.8.1 and 0.8.2 (TestFlight only).
+
+en-US What's New, draft:
+
+    • iPhone Duo: closed, or open in landscape, the buttons now sit in the column beside the Amiga picture instead of on top of it. Half open on a table, every control sits below the fold.
+    • CPU speed: Original, 2× or Maximum (Menu › Machine). 2× doubles the speed and stays far cooler than Maximum. In Low Power Mode, Amigo runs at Original speed.
+    • Full screen: the status bar is hidden while the Amiga runs. Menu › Display › Show Status Bar brings it back.
+    • Apple keyboard: prefer the standard iOS keyboard? Menu › Input & Overlays › Keyboard. An extra row adds Esc, Ctrl, the Amiga keys, cursor keys and F1–F10.
+    • Settings explain themselves: display, input, machine and controller settings now say what they do, and descriptions that were invisible on iOS 27 are back.
+    • 1:1 mouse and touch: clicks land where you point, not at the previous position.
+    • Amiga+G and Amiga+Q reach the Amiga, the \ key types again, and the ECS setting is a full ECS machine.
+    • Steadier sound after a hiccup, and VoiceOver names for all on-screen buttons.
+
+de-DE What's New, draft:
+
+    • iPhone Duo: Zugeklappt oder aufgeklappt im Querformat liegen die Tasten jetzt in der Spalte neben dem Amiga-Bild statt darauf. Halb geöffnet auf dem Tisch liegen alle Bedienelemente unterhalb des Falzes.
+    • CPU-Geschwindigkeit: Original, 2× oder Maximum (Menü › Machine). 2× verdoppelt das Tempo und bleibt deutlich kühler als Maximum. Im Stromsparmodus läuft Amigo mit Original-Geschwindigkeit.
+    • Vollbild: Die Statusleiste ist ausgeblendet, solange der Amiga läuft. Menü › Display › Show Status Bar bringt sie zurück.
+    • Apple-Tastatur: Lieber die normale iOS-Tastatur? Menü › Input & Overlays › Keyboard. Eine Zusatzzeile bringt Esc, Ctrl, die Amiga-Tasten, Cursortasten und F1–F10.
+    • Einstellungen erklären sich selbst: Bei Anzeige, Eingabe, Maschine und Controller steht jetzt, was sie tun, und unter iOS 27 unsichtbare Beschreibungen sind wieder da.
+    • 1:1-Maus und Touch: Klicks landen dort, wo du hinzeigst, nicht an der vorherigen Position.
+    • Amiga+G und Amiga+Q kommen beim Amiga an, die Taste \ funktioniert wieder, und die Einstellung ECS ist eine vollständige ECS-Maschine.
+    • Stabilerer Ton nach Aussetzern und VoiceOver-Namen für alle Tasten auf dem Bildschirm.
+
+TestFlight (What to Test), for Mirco on the iPhone Duo:
+
+    1. Buttons: closed, and open in landscape, they should sit in the
+       column beside the picture, clear of the camera, in every rotation.
+       Tabletop should look like 0.8.2, with the joystick a little higher.
+    2. Apple keyboard: Menu › Input & Overlays › Keyboard: Apple. Type in a
+       Shell, try the extra key row, and fold or rotate with the keyboard
+       open. It types as a US keyboard; umlauts are left out.
+    3. Sound: play something with music for ten minutes. Any crackling?
+    4. 1:1 mouse: tap icons and gadgets. Does every tap hit its target?
+    5. Disk button: please tap it a lot. If Amigo crashes, open it again
+       and send Files › Amigo › amigo-log.prev.txt.
+
 ## 0.8.2 — build 20261211 from `9e1e645` (branch duo-followups), on TestFlight (uploaded 2026-12-11 06:32 PST, VALID)
 
 The speed steps Mirco asked for against the heat on his Duo: Original /
