@@ -22,7 +22,7 @@ void ipaduae_set_kbd_joystick(int on);
 void ipaduae_set_picture_insets(float bottom, float right);
 /* Window corner radii in points: top left, top right, bottom left, bottom right. */
 void ipaduae_set_corner_radii(float tl, float tr, float bl, float br);
-void ipaduae_set_picture_mode(int mode);
+void ipaduae_set_picture_mode(int mode, int animated);
 void ipaduae_set_paused(int on);
 void ipaduae_mark_core_running(void);
 void ipaduae_set_crt(int level);

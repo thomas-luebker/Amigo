@@ -250,6 +250,12 @@ final class OverlayInstaller {
         }, mouseName, nil, .deliverImmediately)
         #endif
 
+        // What a tap on the Fit/Fill button does, for recording the zoom.
+        let zoomName = "de.amiga-imager.uae.toggleZoom" as CFString
+        CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { OverlayState.shared.togglePictureZoom() }
+        }, zoomName, nil, .deliverImmediately)
+
         // Same idea for the disk panel (TestFlight 0.8.2: a crash reported
         // on tapping the disk button shortly after launch).
         let diskName = "de.amiga-imager.uae.toggleDisk" as CFString
@@ -429,13 +435,15 @@ final class OverlayState: ObservableObject {
             foldPictureMode = mode
             UserDefaults.standard.set(mode.rawValue, forKey: "foldPictureMode")
         }
-        applyPictureMode()
+        applyPictureMode(animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     /// The button: Fit and Fill. Stretch is only in the menu.
     func togglePictureZoom() { setPictureMode(pictureMode == .fit ? .fill : .fit) }
 
-    func applyPictureMode() {
+    /// Animated only when the user switches: the picture then glides for as
+    /// long as the button fades (`zoomAnimation`).
+    func applyPictureMode(animated: Bool = false) {
         // Above a keyboard the area is wide and low: Fill would crop the
         // very lines being typed.
         let aboveKeyboard = showKeyboard
@@ -443,7 +451,7 @@ final class OverlayState: ObservableObject {
         let mode = pictureMode == .fill && aboveKeyboard ? .fit : pictureMode
         guard mode != appliedPictureMode else { return }
         appliedPictureMode = mode
-        ipaduae_set_picture_mode(Int32(mode.rawValue))
+        ipaduae_set_picture_mode(Int32(mode.rawValue), animated ? 1 : 0)
     }
     /// Classic keyboard style: translucent overlay on the full-bleed
     /// picture (the pre-0.7.1 look, default). Off = the picture lays out
@@ -1375,14 +1383,14 @@ struct QuickDisplay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
-            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
+            .animation(Self.zoomAnimation, value: state.pictureMode)
         } else if placement == .strip {
             // Tabletop strip: a row, expanding to the right.
             HStack(spacing: 4) {
                 fitButton
                 if state.quickDisplayExpanded { extraButtons }
             }
-            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
+            .animation(Self.zoomAnimation, value: state.pictureMode)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 fitButton
@@ -1395,12 +1403,15 @@ struct QuickDisplay: View {
             .padding(.top, 8)
             .padding(.leading, 16)
             .animation(.easeOut(duration: 0.2), value: state.quickDisplayExpanded)
-            .animation(.easeOut(duration: 0.2), value: state.pictureMode)
+            .animation(Self.zoomAnimation, value: state.pictureMode)
         }
     }
 
     /// See QuickControls.areaID.
     private func areaID(_ id: String) -> String { placement.idPrefix + id }
+
+    /// Same length and curve as animate_picture_zoom in video_sdl.cpp.
+    private static let zoomAnimation = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.25)
 
     private var fitButton: some View {
         Button {

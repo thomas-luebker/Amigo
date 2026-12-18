@@ -238,10 +238,14 @@ extern "C" void ipaduae_set_corner_radii(float tl, float tr, float bl, float br)
 
 /* Picture: 0 stretch, 1 fit (letterbox), 2 fill (crop). */
 extern int unix_video_picture_mode;
+extern void unix_video_animate_picture_mode(void);
 
-extern "C" void ipaduae_set_picture_mode(int mode)
+extern "C" void ipaduae_set_picture_mode(int mode, int animated)
 {
     write_log(_T("iPadUAE picture mode: %d\n"), mode);
+    if (animated) {
+        unix_video_animate_picture_mode();
+    }
     unix_video_picture_mode = mode;
 }
 

@@ -58,6 +58,11 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   (video_sdl.cpp) draws one soft gap per Amiga line: 4.3 px pitch closed and
   6.4 px open on the Duo, 7.9 px on the iPhone 17 upright (Stretch).
   Strengths unchanged (25/45/70 %): judge on a device.
+- [x] **Fit/Fill glides** (Thomas's video: the picture jumped in one frame, the
+  button faded for another 0.3 s). `animate_picture_zoom` (video_sdl.cpp) moves
+  the drawn picture for 0.25 s on the button's curve; pointer mapping uses the
+  final rectangle at once. Off with Reduce Motion, for automatic changes and
+  when the window size changes. Debug hook `toggleZoom`.
 - [ ] Scanlines are not drawn on an external display (never were).
 
 ## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, in 0.8.3)
