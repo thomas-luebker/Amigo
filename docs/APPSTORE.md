@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.3 — build 20261218 (branch duo-followups), not uploaded yet
+## 0.8.3 — build 20261218 (branch duo-followups), not uploaded yet; ASC record created 2026-12-18 (PREPARE_FOR_SUBMISSION), What's New + promo pushed and read back (en/de)
 
 For Jan's stream on the iPhone Duo. The store still has 0.8.0, so this
 What's New also covers 0.8.1 and 0.8.2 (TestFlight only).
@@ -139,6 +139,14 @@ de-DE What's New, draft:
     • 1:1-Maus und Touch: Klicks landen dort, wo du hinzeigst, nicht an der vorherigen Position.
     • Amiga+G und Amiga+Q kommen beim Amiga an, die Taste \ funktioniert wieder, und die Einstellung ECS ist eine vollständige ECS-Maschine.
     • Stabilerer Ton nach Aussetzern und VoiceOver-Namen für alle Tasten auf dem Bildschirm.
+
+Promotional text, draft:
+
+    New in 0.8.3: iPhone Duo buttons beside the picture, the Apple keyboard as an option, a cooler 2× CPU speed, and settings that explain themselves.
+
+de-DE promotional text, draft:
+
+    Neu in 0.8.3: Tasten neben dem Bild auf dem iPhone Duo, Apple-Tastatur als Option, kühlere 2×-CPU-Geschwindigkeit und Einstellungen, die sich selbst erklären.
 
 TestFlight (What to Test), for Mirco on the iPhone Duo:
 

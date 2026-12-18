@@ -44,7 +44,7 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
-## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, not merged, no release assigned)
+## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, in 0.8.3)
 
 Simulator only (iOS 27.2: Duo, iPhone 17, iPad Air 11"); no device, no Release build.
 
@@ -78,7 +78,8 @@ HIG review, iPhone and iPad, open:
 
 ## 0.8.3: stable build for Jan's stream on the iPhone Duo (next week)
 
-Rule for this release: fixes only, nothing risky. Duo first.
+Rule for this release: fixes only, nothing risky. Duo first. Widened by Thomas
+on 2026-12-18: the `duo-side-rail` work above ships in 0.8.3 too.
 - [ ] Disk-button crash (0.8.2): still no crash log (Organizer has
   nothing past 0.7.7 locally). Duo simulator stress (`stress.sh`): 240
   random overlay actions (disk panel, menu, keyboard, joystick, fold
