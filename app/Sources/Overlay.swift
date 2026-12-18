@@ -29,6 +29,13 @@ public func ipaduae_install_overlay() {
 /// its interactive elements (see .interactiveArea) and the window claims
 /// only touches inside those rects.
 final class PassthroughWindow: UIWindow {
+    /// Touching a button must not take the iOS keyboard away from SDL's
+    /// window. Otherwise as usual: text fields in the panels need this
+    /// window to be key.
+    override var canBecomeKey: Bool {
+        !(OverlayState.shared.systemKeyboard && OverlayState.shared.showKeyboard)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // A presented modal (the document picker) covers the screen and
         // reports no interactive rects of its own — keep filtering and it
@@ -321,12 +328,39 @@ final class OverlayInstaller {
 final class OverlayState: ObservableObject {
     static let shared = OverlayState()
     @Published var expanded = false {
-        didSet { if expanded != oldValue { ipaduae_log_event(expanded ? "menu open" : "menu closed") } }
+        didSet {
+            guard expanded != oldValue else { return }
+            ipaduae_log_event(expanded ? "menu open" : "menu closed")
+            // The menu needs the room, and its text fields the keyboard.
+            if expanded && systemKeyboard { showKeyboard = false }
+        }
     }
     @Published var showKeyboard = false {
         didSet {
             if showKeyboard != oldValue { keyboardOpenedForTabletop = false }
+            if systemKeyboard { SystemKeyboard.setVisible(showKeyboard) }
         }
+    }
+    /// Which keyboard the keyboard button brings up: the Amiga one drawn
+    /// by Amigo (default), or the standard iOS one (SystemKeyboard).
+    @Published var systemKeyboard = UserDefaults.standard.bool(forKey: "systemKeyboard") {
+        didSet {
+            guard systemKeyboard != oldValue else { return }
+            UserDefaults.standard.set(systemKeyboard, forKey: "systemKeyboard")
+            SystemKeyboard.setVisible(systemKeyboard && showKeyboard)
+            applyPictureInset()
+        }
+    }
+    /// The Amiga keyboard is on screen, as opposed to the iOS one.
+    var showAmigaKeyboard: Bool { showKeyboard && !systemKeyboard }
+
+    /// Fraction of the window the docked iOS keyboard covers.
+    private var systemKeyboardInset: CGFloat = 0
+
+    func setSystemKeyboardInset(_ fraction: CGFloat) {
+        guard abs(fraction - systemKeyboardInset) > 0.001 else { return }
+        systemKeyboardInset = fraction
+        applyPictureInset()
     }
     /// Showing the joystick overlay also puts keyboard layout B (cursor
     /// keys + right Ctrl) on the Amiga joystick port — the overlay sends
@@ -497,9 +531,12 @@ final class OverlayState: ObservableObject {
 
     func applyPictureInset() {
         if let layout = foldLayout {
-            ipaduae_set_picture_insets(Float(layout.bottomInset), Float(layout.rightInset))
+            ipaduae_set_picture_insets(Float(min(0.7, max(layout.bottomInset, systemKeyboardInset))),
+                                       Float(layout.rightInset))
         } else {
-            let bottom = showKeyboard && !keyboardOverlayStyle ? keyboardInset : 0
+            // The iOS keyboard is opaque: the picture always goes above it.
+            let bottom = systemKeyboard ? systemKeyboardInset
+                : (showKeyboard && !keyboardOverlayStyle ? keyboardInset : 0)
             ipaduae_set_picture_insets(Float(min(0.7, max(0, bottom))), 0)
         }
     }
@@ -781,11 +818,17 @@ struct OverlayRoot: View {
         let top = max(8, rail.top - insets.top)
         let bottom = max(8, rail.bottom - insets.bottom)
         let panelHeight = max(80, size.height - 16)
+        // The Apple keyboard takes half of the closed Duo in landscape. With
+        // the camera in the column too, four buttons overlap: keep the menu
+        // and the disks (the key row has its own hide key).
+        let roomForAll = size.height - top - bottom >= 4 * OverlayCircle.target + 3 * 8
         return ZStack {
-            QuickDisplay(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
-                .padding(.top, top + OverlayCircle.target + 8)
-            QuickControls(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
-                .padding(.bottom, bottom + OverlayCircle.target + 8)
+            if roomForAll {
+                QuickDisplay(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
+                    .padding(.top, top + OverlayCircle.target + 8)
+                QuickControls(faded: faded, wake: wake, placement: placement, idleOpacity: idleOpacity)
+                    .padding(.bottom, bottom + OverlayCircle.target + 8)
+            }
             gearButton(id: "rail-gear")
                 .frame(width: rail.width)
                 .padding(.top, top)
@@ -848,6 +891,9 @@ struct OverlayRoot: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        // Tabletop: iOS puts the key row above the fold and the keys at the
+        // bottom; the control strip fits between them and must stay there.
+        .ignoresSafeArea(tabletop ? .keyboard : [])
         .tint(.red)
         .onChange(of: state.keyboardOverlayStyle) {
             state.applyPictureInset()
@@ -899,7 +945,7 @@ struct OverlayRoot: View {
             }
 
             if let fold = state.foldLayout {
-                FoldInputPane(fold: fold, keyboard: state.showKeyboard, joystick: state.showJoystick,
+                FoldInputPane(fold: fold, keyboard: state.showAmigaKeyboard, joystick: state.showJoystick,
                               topReserve: fold.posture == .tabletop
                                   ? tabletopReserve(fold: fold) : 0)
                     .opacity(state.overlayOpacity)
@@ -911,7 +957,7 @@ struct OverlayRoot: View {
                 .opacity(state.overlayOpacity)
             }
 
-            if state.showKeyboard && state.foldLayout == nil {
+            if state.showAmigaKeyboard && state.foldLayout == nil {
                 GeometryReader { geo in
                     VStack {
                         Spacer()
@@ -942,7 +988,7 @@ struct OverlayRoot: View {
                                     // keyboard is gone, and the picture
                                     // stays laid out above a keyboard that
                                     // is not there — permanent black band.
-                                    guard state.showKeyboard else { return }
+                                    guard state.showAmigaKeyboard else { return }
                                     state.keyboardInset = frac
                                     state.applyPictureInset()
                                     let newHeight = max(0, h)
@@ -1128,7 +1174,7 @@ func overlayBottomClearance(_ state: OverlayState) -> CGFloat {
     if state.showJoystick {
         pad = max(pad, inputCompact ? 150 : 190)
     }
-    if state.showKeyboard && state.keyboardHeight > 0 {
+    if state.showAmigaKeyboard && state.keyboardHeight > 0 {
         let keyboardBottomInset: CGFloat = state.showJoystick
             ? (inputCompact ? 140 : 200) : 12
         pad = max(pad, state.keyboardHeight + keyboardBottomInset + 12)
@@ -1528,7 +1574,7 @@ struct QuickDisk: View {
                      : (state.floppySpeed == 0
                         ? "Drive speed: turbo — loads complete instantly. Copy-protected disks fall back to real speed on their own."
                         : "Drive speed: faster loading. Sound and picture are unaffected."))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(Color.note)
             }
 
             if let mounted {
@@ -1548,7 +1594,7 @@ struct QuickDisk: View {
                 Text(showingCDs
                      ? "No CD images. Drop .cue/.iso/.chd into Files › Amigo › CDs, or drag one onto the screen."
                      : "No disk images. Drop .adf files into Files › Amigo › Floppies, or drag one onto the screen.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.note)
                     .padding(.vertical, 6)
             }
 
@@ -1577,7 +1623,7 @@ struct QuickDisk: View {
 
             if showingCDs {
                 Text("Inserting a CD restarts the Amiga.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(Color.note)
             } else {
                 // The insert-disk hand coming back is where new users give
                 // up and write the review; the answer is one tap from here.
@@ -1676,14 +1722,16 @@ struct ControlPanel: View {
             MenuRow(icon: "display", title: "Display (picture, CRT, TV out)…") { submenu = .display }
             MenuRow(icon: "hand.tap", title: "Input & Overlays (keyboard, joystick)…") { submenu = .inputs }
             Divider().padding(.vertical, 4)
-            MenuRow(icon: "arrow.counterclockwise", title: "Reset") { ipaduae_reset(0) }
-            MenuRow(icon: "exclamationmark.arrow.circlepath", title: "Hard Reset") { ipaduae_reset(1) }
+            MenuRow(icon: "arrow.counterclockwise", title: "Reset",
+                    detail: "Restarts the Amiga, like Ctrl-Amiga-Amiga. Unsaved work is lost.") { ipaduae_reset(0) }
+            MenuRow(icon: "exclamationmark.arrow.circlepath", title: "Hard Reset",
+                    detail: "Like switching it off and on: also clears the RAM disk and anything that survives a reset.") { ipaduae_reset(1) }
             Divider().padding(.vertical, 4)
             MenuRow(icon: "questionmark.circle", title: "Controls & Help…") { submenu = .help }
             MenuRow(icon: "info.circle", title: "About & Licenses…") { submenu = .about }
-            Text("Add disks & Kickstart ROMs via Files:\nOn My iPad › Amigo")
+            Text("Add disks & Kickstart ROMs via Files:\nOn My \(inputCompact ? "iPhone" : "iPad") › Amigo")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.note)
         }
     }
 }
@@ -1714,24 +1762,28 @@ struct DisplayPanel: View {
                                 default: return "CRT Scanlines: Off"
                                 }
                             }(),
-                            active: state.crtLevel > 0) {
+                            active: state.crtLevel > 0,
+                            detail: "Darkens every other line like an old tube monitor. Tap to step through Light, Medium and Heavy.") {
                         state.crtLevel = (state.crtLevel + 1) % 4
                     }
                     MenuRow(icon: "speedometer",
                             title: state.vsync ? "Display Sync: On (smooth)" : "Display Sync: Off (fast)",
-                            active: state.vsync) {
+                            active: state.vsync,
+                            detail: "Paces the Amiga to the screen: smoother scrolling and a cooler device. Off lets a Maximum-speed CPU run flat out.") {
                         state.setVsync(!state.vsync)
                     }
                     MenuRow(icon: state.rtgAccel ? "bolt.fill" : "bolt.slash",
                             title: state.rtgAccel ? "RTG Accel: On (fast)" : "RTG Accel: Off (correct >8-bit)",
-                            active: state.rtgAccel) {
+                            active: state.rtgAccel,
+                            detail: "Faster drawing on graphics-card (RTG) screens. Leave it off if hi-colour screens show wrong graphics.") {
                         state.rtgAccel.toggle()
                         UserDefaults.standard.set(state.rtgAccel, forKey: "rtgAccel")
                         ipaduae_set_rtg_accel(state.rtgAccel ? 1 : 0)
                     }
                     MenuRow(icon: state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1",
                             title: state.showLEDs ? "Hide LED Bar" : "Show LED Bar",
-                            active: state.showLEDs) {
+                            active: state.showLEDs,
+                            detail: "The strip under the picture: power, disk and CD activity, speed and frame rate.") {
                         state.showLEDs.toggle()
                         UserDefaults.standard.set(state.showLEDs, forKey: "showLEDs")
                         ipaduae_set_leds(state.showLEDs ? 1 : 0)
@@ -1739,23 +1791,27 @@ struct DisplayPanel: View {
                     }
                     MenuRow(icon: state.showStatusBar ? "clock.fill" : "clock",
                             title: state.showStatusBar ? "Show Status Bar: On" : "Show Status Bar: Off",
-                            active: state.showStatusBar) {
+                            active: state.showStatusBar,
+                            detail: "The iOS clock and battery above the picture.") {
                         state.showStatusBar.toggle()
                     }
                     MenuRow(icon: state.fullscreenDisplay ? "rectangle.inset.filled" : "rectangle",
                             title: state.fullscreenDisplay ? "Display: Fullscreen (corners may crop)" : "Display: Safe Area",
-                            active: state.fullscreenDisplay) {
+                            active: state.fullscreenDisplay,
+                            detail: "Safe Area keeps the picture clear of rounded corners and the camera. Fullscreen uses every pixel.") {
                         state.fullscreenDisplay.toggle()
                         UserDefaults.standard.set(state.fullscreenDisplay, forKey: "fullscreenDisplay")
                         ipaduae_set_safe_area(state.fullscreenDisplay ? 0 : 1)
                     }
                     MenuRow(icon: state.pictureFits ? "aspectratio" : "aspectratio.fill",
                             title: state.pictureFits ? "Picture: Fit (keeps proportions)" : "Picture: Stretch (fills available space)",
-                            active: state.pictureFits) {
+                            active: state.pictureFits,
+                            detail: "Fit keeps the Amiga's proportions and may leave black bars. Stretch fills the screen and may distort.") {
                         state.togglePictureFit()
                     }
                     MenuRow(icon: "tv", title: state.externalDisplay ? "TV Out: On (when connected)" : "TV Out: Off",
-                            active: state.externalDisplay) {
+                            active: state.externalDisplay,
+                            detail: "Shows the Amiga on a TV or monitor connected by cable or AirPlay.") {
                         state.externalDisplay.toggle()
                         UserDefaults.standard.set(state.externalDisplay, forKey: "externalDisplay")
                         ipaduae_set_external_display(state.externalDisplay ? 1 : 0)
@@ -1790,7 +1846,8 @@ struct InputPanel: View {
                     if FloppyHaptics.supported {
                         MenuRow(icon: state.floppyHaptics ? "waveform" : "waveform.slash",
                                 title: state.floppyHaptics ? "Floppy Haptics: On" : "Floppy Haptics: Off",
-                                active: state.floppyHaptics) {
+                                active: state.floppyHaptics,
+                            detail: "A light tick in your hand with every step of the disk drive.") {
                             state.floppyHaptics.toggle()
                         }
                     }
@@ -1798,7 +1855,8 @@ struct InputPanel: View {
                             title: state.autoFireRate == 0
                                 ? "Auto-Fire: Off (hold to fire)"
                                 : "Auto-Fire: \(state.autoFireRate)/sec",
-                            active: state.autoFireRate > 0) {
+                            active: state.autoFireRate > 0,
+                            detail: "Holding the on-screen FIRE button shoots repeatedly. Tap to choose 6, 10 or 15 shots a second.") {
                         // Off → 6 → 10 → 15 → off. 6 is comfortable for
                         // shooters, 15 is about as fast as an Amiga game
                         // will register.
@@ -1827,13 +1885,20 @@ struct InputPanel: View {
                              ? "Active — the pointer follows your finger exactly."
                              : "Not active yet. 1:1 needs Kickstart 2.0 or newer; on Kickstart 1.3 touch falls back to drag-and-hold, which still draws and moves icons. On a capable ROM it turns active as soon as you touch the screen.")
                             .font(.caption)
-                            .foregroundStyle(mousehackLive ? AnyShapeStyle(.secondary)
+                            .foregroundStyle(mousehackLive ? AnyShapeStyle(Color.note)
                                                            : AnyShapeStyle(.orange))
                             .padding(.horizontal, 4)
                             .padding(.bottom, 4)
                             .onReceive(tick) { _ in
                                 mousehackLive = ipaduae_mousehack_alive() != 0
                             }
+                    }
+                    if !state.tabletMode {
+                        Text("Off — slide anywhere to nudge the pointer, like a trackpad. On, the pointer jumps to your finger.")
+                            .font(.caption)
+                            .foregroundStyle(Color.note)
+                            .padding(.horizontal, 4)
+                            .padding(.bottom, 4)
                     }
                     MenuRow(icon: state.penPressure ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle",
                             title: state.penPressure
@@ -1850,7 +1915,7 @@ struct InputPanel: View {
                          ? "On. Deluxe Paint and other programs that read tablet pressure follow the Pencil's tip force. Restart the Amiga to apply."
                          : "Off — paint programs see a plain mouse. Switch on for Pencil pressure in Deluxe Paint and the like, then restart the Amiga.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.note)
                         .padding(.horizontal, 4)
                         .padding(.bottom, 4)
                     MenuRow(icon: state.serialTablet ? "cable.connector.horizontal" : "cable.connector",
@@ -1865,30 +1930,45 @@ struct InputPanel: View {
                          ? "On. The Pencil is a Wacom tablet on the serial port. In TVPaint set the tablet Type to \"Wacom A4+ Pressure\". Restart the Amiga to apply."
                          : "Off — the serial port is empty. Switch on for TVPaint and other programs that drive a tablet themselves, then restart the Amiga.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.note)
                         .padding(.horizontal, 4)
                         .padding(.bottom, 4)
-                    MenuRow(icon: "keyboard", title: state.showKeyboard ? "Hide Amiga Keyboard" : "Amiga Keyboard",
-                            active: state.showKeyboard) {
+                    MenuRow(icon: "keyboard", title: state.showKeyboard ? "Hide Keyboard" : "Show Keyboard",
+                            active: state.showKeyboard,
+                            detail: "Same as the keyboard button on the screen.") {
                         state.showKeyboard.toggle()
                     }
+                    MenuRow(icon: state.systemKeyboard ? "keyboard.badge.ellipsis" : "keyboard.macwindow",
+                            title: state.systemKeyboard ? "Keyboard: Apple" : "Keyboard: Amiga",
+                            active: state.systemKeyboard,
+                            detail: state.systemKeyboard
+                                ? "The standard iOS keyboard, with Esc, Ctrl, Amiga, cursor and F-keys in a row above it. Good for typing. Games that need a key held down work better with the Amiga keyboard."
+                                : "All keys of a real Amiga keyboard; keys can be held down. Tap to use the standard Apple keyboard instead.") {
+                        state.systemKeyboard.toggle()
+                    }
+                    if !state.systemKeyboard {
                     MenuRow(icon: state.keyboardOverlayStyle ? "square.on.square" : "rectangle.bottomthird.inset.filled",
                             title: state.keyboardOverlayStyle ? "Keyboard Style: Overlay (see-through)"
                                                               : "Keyboard Style: Screen above",
-                            active: !state.keyboardOverlayStyle) {
+                            active: !state.keyboardOverlayStyle,
+                            detail: "Overlay lays the keyboard over the picture. Screen above moves the picture up so nothing is covered.") {
                         state.keyboardOverlayStyle.toggle()
                         UserDefaults.standard.set(state.keyboardOverlayStyle, forKey: "keyboardOverlayStyle")
                     }
+                    }
                     MenuRow(icon: "f.cursive", title: state.showFKeys ? "Hide Function Keys" : "Function Keys (F1–F10)",
-                            active: state.showFKeys) {
+                            active: state.showFKeys,
+                            detail: "A row of F1–F10 at the top of the screen, for hardware keyboards without them.") {
                         state.showFKeys.toggle()
                     }
                     MenuRow(icon: "number.square", title: state.showNumpad ? "Hide Numpad" : "Numpad (WHDLoad quit keys)",
-                            active: state.showNumpad) {
+                            active: state.showNumpad,
+                            detail: "The Amiga's number pad. Many WHDLoad games quit with a key on it.") {
                         state.showNumpad.toggle()
                     }
                     MenuRow(icon: "gamecontroller", title: state.showJoystick ? "Hide Joystick" : "Virtual Joystick",
-                            active: state.showJoystick) {
+                            active: state.showJoystick,
+                            detail: "Stick and FIRE button on the screen. While shown, the cursor keys steer the joystick instead of typing.") {
                         state.showJoystick.toggle()
                     }
                     // Overlay transparency: applies to keyboard/numpad/F-keys/joystick.
@@ -1902,11 +1982,16 @@ struct InputPanel: View {
                             }), in: 0.25...1.0)
                         Text("\(Int(state.overlayOpacity * 100)) %")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.note)
                             .frame(width: 44, alignment: .trailing)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.top, 4)
                     .padding(.horizontal, 4)
+                    Text("How see-through the on-screen keyboard, keypad and joystick are.")
+                        .font(.caption)
+                        .foregroundStyle(Color.note)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
                 }
             }
             .frame(maxHeight: 460)
@@ -1914,11 +1999,23 @@ struct InputPanel: View {
     }
 }
 
+extension Color {
+    /// Captions and explanations in the panels. Not `.secondary`: on iOS 27
+    /// that style is not drawn at all inside a ScrollView on the panels'
+    /// material, so every note and caption there was blank. A plain colour
+    /// is drawn, and passes the contrast audit.
+    static let note = Color(uiColor: UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.75) : UIColor(white: 0, alpha: 0.72)
+    })
+}
+
 struct MenuRow: View {
     let icon: String
     let title: String
     /// nil = plain action row; true/false = a toggle showing its state.
     var active: Bool? = nil
+    /// What the setting does, in a sentence under the title.
+    var detail: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -1927,11 +2024,20 @@ struct MenuRow: View {
                 Image(systemName: icon)
                     .frame(width: 22)
                     .foregroundStyle(active == true ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                Text(title)
-                Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(Color.note)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 4)
                 if let active {
                     Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(active ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(active ? AnyShapeStyle(.red) : AnyShapeStyle(Color.note.opacity(0.6)))
                 }
             }
             .contentShape(Rectangle())
@@ -1961,7 +2067,7 @@ struct KickstartPicker: View {
             }
             .padding(.bottom, 6)
             Text("Changing the ROM restarts the Amiga.")
-                .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
 
             MenuRow(icon: current == ":AROS" ? "checkmark.circle.fill" : "circle",
                     title: "Built-in AROS ROM") {
@@ -1970,13 +2076,13 @@ struct KickstartPicker: View {
             }
             if roms.isEmpty {
                 Text("No ROM files found.\nDrop Kickstart images into Files › Amigo › Kickstarts, or use Import Files… in the gear menu.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 8)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.vertical, 8)
             } else if current == ":AROS" {
                 // The single most common onboarding failure: the ROM is
                 // imported, listed here, and never tapped. Say it where it
                 // is about to happen.
                 Text("Your ROM is imported but AROS is still selected — tap the ROM below to use it. Most original floppy games need a real Kickstart.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 4)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.vertical, 4)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1992,7 +2098,7 @@ struct KickstartPicker: View {
             .frame(maxHeight: 420)
             if !roms.isEmpty {
                 Text("After choosing a ROM, pick a matching Machine preset: A500 for most floppy games, A1200 for AGA titles and WHDLoad. Amiga Forever ROMs need their rom.key file in the same folder.")
-                    .font(.caption2).foregroundStyle(.secondary).padding(.top, 6)
+                    .font(.caption2).foregroundStyle(Color.note).padding(.top, 6)
             }
         }
     }
@@ -2037,32 +2143,34 @@ struct ControllerPanel: View {
 
             if let name = connectedName {
                 Label(name, systemImage: "gamecontroller.fill")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
             } else {
                 Text("No controller connected.\nPair one in Settings › Bluetooth, or plug it into USB-C — it is picked up automatically.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
             }
 
             // UAE joyport1 is the physical Amiga joystick port (port 2 on
             // the case); joyport0 is the mouse port (port 1).
             MenuRow(icon: port == 1 ? "checkmark.circle.fill" : "circle",
-                    title: "Joystick Port — games (default)") { port = 1; apply() }
+                    title: "Joystick Port — games (default)",
+                    detail: "Where nearly every game expects player 1.") { port = 1; apply() }
             MenuRow(icon: port == 0 ? "checkmark.circle.fill" : "circle",
-                    title: "Mouse Port — replaces mouse") { port = 0; apply() }
+                    title: "Mouse Port — replaces mouse",
+                    detail: "For the few games that read the other port. The mouse stops working meanwhile.") { port = 0; apply() }
             MenuRow(icon: port == -1 ? "checkmark.circle.fill" : "circle",
-                    title: "Off — use on-screen joystick") { port = -1; apply() }
+                    title: "Off — use on-screen joystick",
+                    detail: "Amigo ignores the controller.") { port = -1; apply() }
 
             Divider().padding(.vertical, 4)
 
             MenuRow(icon: cd32 ? "checkmark.circle.fill" : "circle",
                     title: "CD32 Pad Mode (red/blue/… buttons)",
-                    active: cd32) { cd32.toggle(); apply() }
+                    active: cd32,
+                    detail: "Gives games all seven buttons of the CD32 pad. Leave off for ordinary Amiga games.") { cd32.toggle(); apply() }
             MenuRow(icon: autofire ? "checkmark.circle.fill" : "circle",
                     title: "Autofire",
-                    active: autofire) { autofire.toggle(); apply() }
-
-            Text("CD32 mode gives games the 7-button CD32 pad. Plain joystick mode is right for most Amiga games.")
-                .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                    active: autofire,
+                    detail: "Holding the fire button shoots repeatedly.") { autofire.toggle(); apply() }
         }
     }
 }
@@ -2084,7 +2192,7 @@ struct HardDrivePicker: View {
             }
             .padding(.bottom, 6)
             Text("Mount several HDF images at once — they appear as DH0:, DH1:, DH2:… Adding or ejecting one restarts the Amiga.")
-                .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
 
             // The fresh-install footgun: most ready-made Workbench images
             // are built for RTG, and with no graphics card configured they
@@ -2099,7 +2207,7 @@ struct HardDrivePicker: View {
 
             if !mounted.isEmpty {
                 Text("MOUNTED").font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary).padding(.top, 2)
+                    .foregroundStyle(Color.note).padding(.top, 2)
                 ForEach(mounted) { drive in
                     MenuRow(icon: "eject",
                             title: "\(drive.volume)  \(drive.name)",
@@ -2119,11 +2227,11 @@ struct HardDrivePicker: View {
 
             if images.isEmpty {
                 Text("No HDF images found.\nDrop .hdf files into Files › Amigo › HardDrives.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 8)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.vertical, 8)
             } else {
                 Text(mounted.isEmpty ? "AVAILABLE" : "ADD ANOTHER")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary).padding(.top, 2)
+                    .foregroundStyle(Color.note).padding(.top, 2)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -2166,7 +2274,7 @@ struct CDPicker: View {
             }
             .padding(.bottom, 6)
             Text("CDs are not just for the CD32 — CDTV and any Amiga with a CD drive can read them. Inserting one restarts the Amiga, and on a non-CD32 machine Amigo adds a SCSI CD drive so the Amiga can see it (you still need a CD filesystem in Workbench). For CD32 titles, switch on the console preset below.")
-                .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
 
             if !ConfigStore.cd32Active {
                 MenuRow(icon: "gamecontroller",
@@ -2180,7 +2288,7 @@ struct CDPicker: View {
                 }
             } else {
                 Text("CD32 console active — leave it via a preset in the Machine panel.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.bottom, 2)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 2)
             }
             if mounted != nil {
                 MenuRow(icon: "eject", title: "Eject CD") {
@@ -2191,7 +2299,7 @@ struct CDPicker: View {
             Divider().padding(.vertical, 4)
             if images.isEmpty {
                 Text("No CD images found.\nDrop .cue (+bin), .ccd, .mds, .nrg or .iso files into Files › Amigo › CDs.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.vertical, 8)
+                    .font(.footnote).foregroundStyle(Color.note).padding(.vertical, 8)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -2238,7 +2346,7 @@ struct FloppyPicker: View {
             if images.isEmpty {
                 Text("No disk images found.\nDrop .adf files into Files › Amigo › Floppies.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.note)
                     .padding(.vertical, 8)
             }
             ScrollView {

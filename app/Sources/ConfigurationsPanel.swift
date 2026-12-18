@@ -26,7 +26,7 @@ struct ConfigurationsPanel: View {
             }
 
             Text("Save the current machine, disks, Kickstart and hard drives as a named setup.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.note)
 
             HStack {
                 TextField("New setup name", text: $newName)
@@ -43,9 +43,9 @@ struct ConfigurationsPanel: View {
             if saved.isEmpty {
                 HStack {
                     Image(systemName: "square.stack.3d.up.slash")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.note)
                     Text("No saved setups yet.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.note)
                 }
                 .padding(.vertical, 8)
             }
@@ -107,7 +107,7 @@ struct ConfigurationsPanel: View {
                     confirmingDelete = cfg.name
                 } label: {
                     Image(systemName: "trash")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.note)
                 }
                 .buttonStyle(.plain)
             }

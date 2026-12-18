@@ -44,6 +44,38 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
+## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, not merged, no release assigned)
+
+Simulator only (iOS 27.2: Duo, iPhone 17, iPad Air 11"); no device, no Release build.
+
+- [x] **Controls in the side column on the Duo** (`SideRail.swift`): closed, and
+  open in landscape, iOS reserves 84 pt beside the picture, and the HIG puts
+  controls there. Gear and picture fit on top, keyboard and disks at the
+  bottom, clear of the camera. Follows the insets of SDL's window, not a device check.
+  Tabletop and open portrait keep their layout.
+- [x] **Apple keyboard** (`SystemKeyboard.swift`): *Input & Overlays › Keyboard:
+  Amiga / Apple*, Amiga by default. Extra key row: Esc, Tab, Ctrl, Alt, both
+  Amiga keys, cursors, Del, Help, F1-F10. Characters go out as US key
+  positions, so a guest with another keymap gets wrong symbols; characters not on
+  a US keyboard (umlauts, euro) are dropped. Keys cannot be held, so it is no
+  use for games.
+- [x] **Backslash key**: sent $2B, which types nothing on the US keymap.
+  Same constant as the Amiga keyboard's key; checked through the typing queue.
+- [x] **Notes on every setting** in Display, Input, Machine and Controller.
+  Also, existing captions were blank: `.secondary` text inside the panels'
+  ScrollView is not drawn on iOS 27.2 (old build too). Now `Color.note`.
+- [x] VoiceOver labels on all overlay buttons; main buttons have 44 pt targets.
+
+HIG review, iPhone and iPad, open:
+- [ ] Long press on the keyboard button opens the extras *and* toggles the keyboard
+  (picture fit: same code). Older bug.
+- [ ] iPhone landscape with keyboard + joystick overflows: gear and fit leave
+  the top, disk lands on the gear. Older bug. The unused 62 pt side margins could
+  take the buttons, as on the Duo.
+- [ ] Idle buttons fade to 18 % outside the rail; iPad pointer hover does not bring them back.
+- [ ] Panel and key text does not fully follow Dynamic Type; some keys lack contrast over the picture.
+- [ ] No Reduce Motion handling; iPad has no View menu for the overlay toggles.
+
 ## 0.8.3: stable build for Jan's stream on the iPhone Duo (next week)
 
 Rule for this release: fixes only, nothing risky. Duo first.

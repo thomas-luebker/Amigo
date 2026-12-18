@@ -36,7 +36,7 @@ struct ClipboardPanel: View {
             }
 
             Text("Copy text in a Workbench program and it lands on the iOS clipboard. To go the other way, use the paste buttons below — iOS only lets an app read your clipboard when you ask it to.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.note)
 
             Divider().padding(.vertical, 2)
 
@@ -54,7 +54,7 @@ struct ClipboardPanel: View {
                 .disabled(!state.clipboardSharing || !ready)
             }
             Text(pasteHint)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.note)
 
             Divider().padding(.vertical, 2)
 
@@ -72,7 +72,7 @@ struct ClipboardPanel: View {
                 .buttonBorderShape(.capsule)
             }
             Text("Types the clipboard in as if you had entered it on the keyboard. Works in the Shell, editors and games — anywhere that takes typing — and needs no Amiga-side support. Long text is capped at 4096 characters and arrives at typing speed.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.note)
 
             if let lastAction {
                 Text(lastAction)
@@ -90,7 +90,7 @@ struct ClipboardPanel: View {
                 onDone()
             }
             Text("Lets Workbench programs share their clipboard with iOS. The Amiga starts this at boot, so switching it restarts the Amiga.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.note)
         }
     }
 

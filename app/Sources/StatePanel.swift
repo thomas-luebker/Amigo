@@ -33,7 +33,7 @@ struct StatePanel: View {
             }
 
             Text("States belong to the current machine setup — loading one saved with a different configuration can fail.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.note)
 
             slotRow(0, title: "Autosave", subtitle: "every 5 min and on app switch",
                     canSave: false)

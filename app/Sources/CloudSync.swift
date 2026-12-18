@@ -376,7 +376,7 @@ struct CloudPanel: View {
             }
 
             Text("Keeps your setups and save states on every device signed in to the same iCloud account. The folder is visible in Files › iCloud Drive › Amigo.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.note)
 
             Toggle("Sync setups & save states", isOn: $enabled)
                 .font(.subheadline)
@@ -393,16 +393,16 @@ struct CloudPanel: View {
                     if on { runSync() }
                 }
             Text("Disk images are large — a few hard drives can fill a free iCloud plan. CDs and ROMs always sync. A floppy or hard drive the Amiga has mounted is skipped while it is mounted, so it can't be copied mid-write — unmount it and the next sync carries it.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.note)
 
             Divider().padding(.vertical, 2)
 
             HStack(spacing: 8) {
                 Image(systemName: CloudSync.available ? "checkmark.icloud" : "exclamationmark.icloud")
-                    .foregroundStyle(CloudSync.available ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(CloudSync.available ? AnyShapeStyle(.red) : AnyShapeStyle(Color.note))
                 Text(summary ?? "Not synced yet")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.note)
                 Spacer()
             }
 

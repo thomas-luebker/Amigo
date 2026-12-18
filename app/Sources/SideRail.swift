@@ -60,6 +60,7 @@ final class SideRailProbe: UIView {
         probe.isAccessibilityElement = false
         probe.backgroundColor = .clear
         host.addSubview(probe)
+        SystemKeyboard.install(in: host)
     }
 
     override func safeAreaInsetsDidChange() {

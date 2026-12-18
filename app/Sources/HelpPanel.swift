@@ -54,7 +54,8 @@ struct HelpPanel: View {
                     row("cable.connector", "Serial Tablet (Input menu): the Pencil becomes a Wacom on the serial port for TVPaint and other programs that drive a tablet directly")
 
                     section("Keyboard & overlays")
-                    row("keyboard", "Amiga Keyboard, F-keys, Numpad and Virtual Joystick live in the gear menu")
+                    row("keyboard", "Keyboard, F-keys, Numpad and Virtual Joystick live in the gear menu › Input & Overlays")
+                    row("keyboard.badge.ellipsis", "Keyboard: Amiga or Apple — the Apple one is the standard iOS keyboard with a row for Esc, Ctrl, Amiga, cursor and F-keys")
                     row("rectangle.bottomthird.inset.filled", "Keyboard Style: see-through overlay (default) or the screen above the keyboard — great in portrait; Picture: Fit keeps proportions")
                     row("shift", "Shift / Ctrl / Alt / Amiga keys latch: tap the modifier, then the key")
                     row("arrowkeys", "Cursor keys type normally — showing the Virtual Joystick turns them (plus right Ctrl) into joystick port 2")

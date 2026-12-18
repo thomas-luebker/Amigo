@@ -20,7 +20,10 @@ enum SC {
     static let n1 = 30, n2 = 31, n3 = 32, n4 = 33, n5 = 34, n6 = 35, n7 = 36
     static let n8 = 37, n9 = 38, n0 = 39
     static let ret = 40, esc = 41, backspace = 42, tab = 43, space = 44
-    static let minus = 45, equals = 46, lbracket = 47, rbracket = 48, backslash = 49
+    static let minus = 45, equals = 46, lbracket = 47, rbracket = 48
+    /// Not 49: the core maps that to the Amiga's extra key next to Return
+    /// ($2B), which types nothing on the US keymap. 50 is its real \ key.
+    static let backslash = 50
     static let semicolon = 51, apostrophe = 52, grave = 53, comma = 54, period = 55, slash = 56
     static let capslock = 57
     static let f1 = 58, f2 = 59, f3 = 60, f4 = 61, f5 = 62, f6 = 63, f7 = 64

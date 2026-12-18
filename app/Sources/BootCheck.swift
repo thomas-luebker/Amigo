@@ -391,7 +391,7 @@ struct BootCheckPanel: View {
                 Section {
                     ForEach(Array(report.setup.enumerated()), id: \.offset) { _, item in
                         HStack(alignment: .firstTextBaseline) {
-                            Text(item.0).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                            Text(item.0).foregroundStyle(Color.note).frame(width: 90, alignment: .leading)
                             Text(item.1)
                         }
                         .font(.footnote)
@@ -408,7 +408,7 @@ struct BootCheckPanel: View {
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(f.title).font(.subheadline.weight(.semibold))
-                                Text(f.detail).font(.footnote).foregroundStyle(.secondary)
+                                Text(f.detail).font(.footnote).foregroundStyle(Color.note)
                             }
                         }
                         .padding(.vertical, 2)

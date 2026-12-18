@@ -31,7 +31,7 @@ struct MachinePanel: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Presets").font(.caption).foregroundStyle(.secondary)
+                    Text("Presets").font(.caption).foregroundStyle(Color.note)
                     HStack(spacing: 6) {
                         presetChip("A500", .a500)
                         presetChip("A1200", .a1200)
@@ -39,12 +39,13 @@ struct MachinePanel: View {
                         presetChip("RTG + Net", .rtgStation)
                         cd32Chip
                     }
+                    note("A500 for most floppy games, A1200 for AGA games and WHDLoad. Turbo is an A1200 with a faster CPU and more memory; RTG + Net adds a graphics card and internet for Workbench.")
                     if ConfigStore.cd32Active {
                         Text("CD32 console active — WinUAE's built-in CD32 machine with its own Kickstart. Applying any preset or setting below switches back to a computer.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Color.note)
                     }
 
-                    Text("CPU").font(.caption).foregroundStyle(.secondary)
+                    Text("CPU").font(.caption).foregroundStyle(Color.note)
                     Picker("CPU", selection: $m.cpu) {
                         Text("68000").tag(68000)
                         Text("020").tag(68020)
@@ -66,7 +67,9 @@ struct MachinePanel: View {
                         if newCPU < 68030 { m.mmu = false }
                     }
 
-                    Text("CPU Speed").font(.caption).foregroundStyle(.secondary)
+                    note("The processor. 68000 is the A500, 020 the A1200. 040 and 060 are fast accelerator cards; some old games fail on them.")
+
+                    Text("CPU Speed").font(.caption).foregroundStyle(Color.note)
                     Picker("CPU Speed", selection: $m.speed) {
                         ForEach(ConfigStore.Machine.Speed.allCases, id: \.self) { step in
                             Text(step.label).tag(step)
@@ -75,7 +78,7 @@ struct MachinePanel: View {
                     .pickerStyle(.segmented)
                     .disabled(m.cpu == 68000)
                     Text(speedNote)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.note)
                     if lowPower.holding {
                         Text("Low Power Mode is on: running at Original until it ends. Your setting is kept.")
                             .font(.footnote).foregroundStyle(.orange)
@@ -88,9 +91,9 @@ struct MachinePanel: View {
                         set: { state.setVsync($0) }))
                         .font(.subheadline)
                     Text("Paces frames to the screen. Applies straight away — no restart. With Maximum, it lets the device rest between frames: still fast, and cooler.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.note)
 
-                    Text("Chipset").font(.caption).foregroundStyle(.secondary)
+                    Text("Chipset").font(.caption).foregroundStyle(Color.note)
                     // ECS is full ECS (Agnus *and* Denise), as in an A600 or
                     // A500+. It used to write ecs_agnus, which keeps the OCS
                     // Denise: identify.library then says "NearlyECS" and the
@@ -106,24 +109,27 @@ struct MachinePanel: View {
                         Text("AGA").tag("aga")
                     }
                     .pickerStyle(.segmented)
+                    note("The graphics generation: OCS for the A500, ECS for the A500+ and A600, AGA for the A1200 and A4000. AGA also runs most older software.")
 
-                    Text("Chip RAM").font(.caption).foregroundStyle(.secondary)
+                    Text("Chip RAM").font(.caption).foregroundStyle(Color.note)
                     Picker("Chip RAM", selection: $m.chipHalfMB) {
                         Text("512 K").tag(1)
                         Text("1 MB").tag(2)
                         Text("2 MB").tag(4)
                     }
                     .pickerStyle(.segmented)
+                    note("Memory shared by graphics and sound. 512 K or 1 MB suits A500 games, 2 MB everything later.")
 
-                    Text("Fast RAM").font(.caption).foregroundStyle(.secondary)
+                    Text("Fast RAM").font(.caption).foregroundStyle(Color.note)
                     Picker("Fast RAM", selection: $m.fastMB) {
                         Text("None").tag(0)
                         Text("4 MB").tag(4)
                         Text("8 MB").tag(8)
                     }
                     .pickerStyle(.segmented)
+                    note("Extra memory for programs. WHDLoad and Workbench like having some; a few early games do not expect it.")
 
-                    Text("Zorro III Fast RAM (32-bit CPU)").font(.caption).foregroundStyle(.secondary)
+                    Text("Zorro III Fast RAM (32-bit CPU)").font(.caption).foregroundStyle(Color.note)
                     Picker("Z3 RAM", selection: $m.z3MB) {
                         Text("None").tag(0)
                         Text("64 MB").tag(64)
@@ -131,8 +137,9 @@ struct MachinePanel: View {
                         Text("256 MB").tag(256)
                     }
                     .pickerStyle(.segmented)
+                    note("A lot of extra memory for big Workbench setups. Needs an 020 or better.")
 
-                    Text("RTG Graphics Card (uaegfx, Zorro III)").font(.caption).foregroundStyle(.secondary)
+                    Text("RTG Graphics Card (uaegfx, Zorro III)").font(.caption).foregroundStyle(Color.note)
                     // 32 MB is deliberately absent. The emulator builds the
                     // board fine at that size ("Card 5: Z3 0x48000000 32M IO
                     // RTG RAM"), but Picasso96 then refuses it — the guest
@@ -148,19 +155,22 @@ struct MachinePanel: View {
                         Text("16 MB").tag(16)
                     }
                     .pickerStyle(.segmented)
+                    note("High-resolution, true-colour Workbench screens. Needs Picasso96 on the Amiga side; games do not use it.")
 
                     Toggle("Network (bsdsocket.library → host)", isOn: $m.network)
                         .font(.subheadline)
+                    note("Amiga programs use this device's internet connection directly, with no TCP/IP stack to install.")
 
                     Toggle("MMU emulation (68030+)", isOn: $m.mmu)
                         .font(.subheadline)
                         .disabled(m.cpu < 68030)
+                    note("Needed by tools such as Enforcer and MuForce. Costs speed, so switch it off if nothing you use asks for it.")
 
                     // Applied immediately rather than staged with the rest:
                     // WinUAE takes a drive-count change through changed_prefs
                     // without a restart, and multi-disk games are usually
                     // being set up mid-session.
-                    Text("Floppy Drives").font(.caption).foregroundStyle(.secondary)
+                    Text("Floppy Drives").font(.caption).foregroundStyle(Color.note)
                     Picker("Floppy Drives", selection: Binding(
                         get: { state.floppyDrives },
                         set: { state.applyFloppyDrives($0) })) {
@@ -171,7 +181,7 @@ struct MachinePanel: View {
                     }
                     .pickerStyle(.segmented)
                     Text("Extra drives save disk swapping in multi-disk games. Applies straight away — no restart.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.note)
 
                     if m.z3MB > 0 || m.rtgMB > 0, m.cpu < 68020 {
                         Text("Z3 RAM and RTG need a 32-bit CPU (68020+).")
@@ -202,6 +212,12 @@ struct MachinePanel: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// What a setting does, under its control.
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Color.note)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// CD32 can't be staged in the Machine struct (it's a WinUAE built-in
