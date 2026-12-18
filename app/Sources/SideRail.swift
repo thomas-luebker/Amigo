@@ -21,6 +21,12 @@ struct SideRail: Equatable {
     /// from its bottom: closed in landscape it sits at the lower end.
     let top: CGFloat
     let bottom: CGFloat
+    let windowSize: CGSize
+
+    /// iOS centres its clock and the Live Activities 48 pt from the edge of
+    /// the 84 pt column (measured on both displays, all postures that show
+    /// them; no API reports it). The buttons share that axis.
+    static let systemAxisOffset: CGFloat = 6
 
     /// Narrower than this and a 44 pt button does not fit.
     static let minimumWidth: CGFloat = 52
@@ -35,11 +41,19 @@ struct SideRail: Equatable {
         } else {
             return nil
         }
+        windowSize = size
         let column = CGRect(x: edge == .trailing ? size.width - width : 0, y: 0,
                             width: width, height: size.height)
         let taken = occlusions.map { $0.intersection(column) }.filter { !$0.isEmpty }
         top = taken.filter { $0.midY < column.midY }.map(\.maxY).max() ?? 0
         bottom = taken.filter { $0.midY >= column.midY }.map { size.height - $0.minY }.max() ?? 0
+    }
+
+    /// Same column, but the system gave some of it back: it hid the clock
+    /// and the Live Activities, or the last activity ended.
+    func onlyFreesSpace(since old: SideRail) -> Bool {
+        edge == old.edge && width == old.width && windowSize == old.windowSize
+            && top <= old.top && bottom <= old.bottom
     }
 
     var edgeSet: Edge.Set { edge == .trailing ? .trailing : .leading }
@@ -115,6 +129,14 @@ enum OverlayPlacement: Equatable {
     }
 }
 
+extension View {
+    /// Centred on the column's axis, the one iOS uses for its clock.
+    func railColumn(_ rail: SideRail) -> some View {
+        frame(width: rail.width)
+            .offset(x: rail.edge == .trailing ? -SideRail.systemAxisOffset : SideRail.systemAxisOffset)
+    }
+}
+
 /// A row in the side column: the button centred in the column, its extra
 /// buttons next to it over the picture. Sideways, because the column is too
 /// short for them with the Duo closed in landscape.
@@ -126,11 +148,11 @@ struct RailRow<Main: View, Extras: View>: View {
     var body: some View {
         HStack(spacing: 4) {
             if rail.edge == .leading {
-                main.frame(width: rail.width)
+                main.railColumn(rail)
                 extras
             } else {
                 extras
-                main.frame(width: rail.width)
+                main.railColumn(rail)
             }
         }
     }

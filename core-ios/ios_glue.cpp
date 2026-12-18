@@ -302,9 +302,9 @@ extern "C" void ipaduae_set_vsync(int on)
  * read fresh out of currprefs every frame — so this is a live toggle
  * with no restart and no shader pipeline.
  *
- * level 0 = off, 1..3 = increasing strength. The ratio packs lit lines
- * in the low nibble and shaded lines in the high one; 1 lit / 1 shaded
- * is the classic every-other-line look. */
+ * level 0 = off, 1..3 = increasing strength. The renderer spaces the
+ * lines by the Amiga's own (render_amiga_scanlines); the ratio below is
+ * only what WinUAE's own overlay would use. */
 extern "C" void ipaduae_set_crt(int level)
 {
     if (level < 0) level = 0;

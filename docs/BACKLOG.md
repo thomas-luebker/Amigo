@@ -44,6 +44,22 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   Device Hub's posture, book/flat through `AMIGO_SIMULATED_FOLD`), and
   landscape on iPhone/iPad (no scripted rotation without Simulator.app).
 
+## After 0.8.3 (2026-12-18, for 0.8.4; simulator only)
+
+- [x] **Live Activities under the Duo's buttons** (Thomas's video, 0.8.3): iOS
+  reports the column free as soon as it starts hiding the clock and the
+  activities, but fades them for another ~0.25 s; the buttons jumped up into
+  that. `OverlayState.setSideRail` waits 0.45 s and glides. Tested with a real Live
+  Activity on the open Duo in landscape, status bar hidden and shown.
+- [x] **Button axis**: iOS centres clock and activities 48 pt from the edge, the
+  buttons sat at 42 pt. Same axis now (`SideRail.systemAxisOffset`).
+- [x] **CRT scanlines only darkened the picture**: WinUAE's overlay alternates
+  single *output* pixels, invisible at 460 ppi. `render_amiga_scanlines`
+  (video_sdl.cpp) draws one soft gap per Amiga line: 4.3 px pitch closed and
+  6.4 px open on the Duo, 7.9 px on the iPhone 17 upright (Stretch).
+  Strengths unchanged (25/45/70 %): judge on a device.
+- [ ] Scanlines are not drawn on an external display (never were).
+
 ## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, in 0.8.3)
 
 Simulator only (iOS 27.2: Duo, iPhone 17, iPad Air 11"); no device, no Release build.
@@ -79,7 +95,7 @@ Feedback on 20261218 from a real Duo (2026-12-18), in build 20261219:
   portrait. Above a keyboard Fill falls back to Fit.
 - [x] **Status bar in the side column**: the existing switch already does it;
   the buttons move below the clock by themselves. Closed in landscape iOS
-  shows none. Live Activities not tested (needs a device).
+  shows none. Live Activities: see *After 0.8.3*.
 
 HIG review, iPhone and iPad, open:
 - [ ] Long press on the keyboard button opens the extras *and* toggles the keyboard

@@ -548,9 +548,33 @@ final class OverlayState: ObservableObject {
 
     /// The Duo's side column, nil everywhere else. Set by SideRailProbe.
     @Published private(set) var sideRail: SideRail?
+    private var pendingRail: (rail: SideRail, work: DispatchWorkItem)?
 
+    /// iOS reports the column free as soon as it starts hiding the clock and
+    /// the Live Activities, but fades them out for another quarter second.
+    /// Moving up at once put the buttons underneath them, so wait, then
+    /// glide. Making room for them stays immediate.
     func setSideRail(_ rail: SideRail?) {
+        // Every layout pass asks again; that must not restart the wait.
+        if let pendingRail, pendingRail.rail == rail { return }
+        pendingRail?.work.cancel()
+        pendingRail = nil
         guard rail != sideRail else { return }
+        if let rail, let old = sideRail, rail.onlyFreesSpace(since: old) {
+            let work = DispatchWorkItem { [weak self] in
+                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.3)) {
+                    self?.applySideRail(rail)
+                }
+            }
+            pendingRail = (rail, work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+        } else {
+            applySideRail(rail)
+        }
+    }
+
+    private func applySideRail(_ rail: SideRail?) {
+        pendingRail = nil
         sideRail = rail
         ipaduae_log_event("side column \(rail.map { "\($0.edge) \(Int($0.width)) top \(Int($0.top)) bottom \(Int($0.bottom))" } ?? "none")")
     }
@@ -857,7 +881,7 @@ struct OverlayRoot: View {
                     .padding(.bottom, bottom + OverlayCircle.target + 8)
             }
             gearButton(id: "rail-gear")
-                .frame(width: rail.width)
+                .railColumn(rail)
                 .padding(.top, top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity,
                        alignment: Alignment(horizontal: rail.horizontal, vertical: .top))
@@ -1497,7 +1521,7 @@ struct QuickDisk: View {
             let corner = Alignment(horizontal: rail.horizontal, vertical: .bottom)
             ZStack(alignment: corner) {
                 diskButton
-                    .frame(width: rail.width)
+                    .railColumn(rail)
                     .padding(.bottom, railBottom)
                 if state.diskExpanded {
                     panel
