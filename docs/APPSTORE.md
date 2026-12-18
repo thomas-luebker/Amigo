@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261220 (branch duo-followups), not uploaded yet
+## 0.8.4 — build 20261220 from `f620c47` (branch duo-followups), on TestFlight (uploaded 2026-12-18 11:26 PST, VALID)
 
 TestFlight first. No App Store Connect record yet: 0.8.3 is in review, and
 the texts below are only for when 0.8.4 goes to the store.
