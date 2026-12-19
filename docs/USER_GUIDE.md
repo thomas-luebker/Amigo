@@ -236,6 +236,12 @@ needs Kickstart 2.0+; on 1.3 your finger drags the pointer instead.
 
 **Hardware:** Magic Keyboard, trackpad, and Bluetooth mice work directly.
 
+**Mouse on iPhone:** iOS supports a mouse only through AssistiveTouch. Pair it
+under *iOS Settings › Accessibility › Touch › AssistiveTouch › Devices* and turn
+AssistiveTouch on. Amigo (0.8.4 or newer) then moves the Amiga pointer with the
+mouse, in both pointer modes. The round iOS pointer stays visible; an app
+cannot hide it.
+
 **Game controllers:** pair in Settings › Bluetooth or plug into USB-C — Xbox,
 PlayStation, Switch Pro and MFi pads all work. Then pick a port under **Game
 Controller** in the gear menu ("Joystick Port" suits nearly every game); CD32

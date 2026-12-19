@@ -67,6 +67,9 @@ struct HelpPanel: View {
 
                     section("Hardware")
                     row("desktopcomputer", "Magic Keyboard, trackpads and Bluetooth mice work directly")
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        row("computermouse", "Mouse on iPhone: pair it under iOS Settings › Accessibility › Touch › AssistiveTouch › Devices and turn AssistiveTouch on. Amigo then moves the Amiga pointer with the mouse")
+                    }
 
                     section("Your files (Files app · On My iPad › Amigo)")
                     row("folder", "Kickstarts — ROM files · Floppies — ADF/ADZ/DMS/IPF, also ZIP/LHA/LZX/7z · HardDrives — HDF · CDs — CUE/CCD/MDS/NRG/ISO · Configuration — saved setups")

@@ -19,7 +19,7 @@ struct SideRail: Equatable {
     let width: CGFloat
     /// How much of the column the camera takes from the window's top, or
     /// from its bottom: closed in landscape it sits at the lower end.
-    let top: CGFloat
+    private(set) var top: CGFloat
     let bottom: CGFloat
     let windowSize: CGSize
 
@@ -54,6 +54,13 @@ struct SideRail: Equatable {
     func onlyFreesSpace(since old: SideRail) -> Bool {
         edge == old.edge && width == old.width && windowSize == old.windowSize
             && top <= old.top && bottom <= old.bottom
+    }
+
+    /// This column with the room at the top still taken as in `old`.
+    func keepingTop(of old: SideRail) -> SideRail {
+        var rail = self
+        rail.top = old.top
+        return rail
     }
 
     var edgeSet: Edge.Set { edge == .trailing ? .trailing : .leading }

@@ -7,6 +7,7 @@
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_events.h>
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 // od-unix entry points (TCHAR == char in the Unix port).
 extern void real_main(int argc, char **argv);
@@ -60,6 +61,13 @@ extern "C" void ipaduae_heal_config_paths(void);
 extern "C" void ipaduae_fast_exit(const char *why);
 extern "C" int ipaduae_handoff_pending(void);
 extern "C" void ipaduae_set_paused(int on);
+
+// AssistiveTouch is how iPhone supports a mouse: it adds a finger touch to
+// every click (video_sdl.cpp, "mouse on iPhone").
+extern "C" int ipaduae_assistive_touch_running(void)
+{
+    return UIAccessibilityIsAssistiveTouchRunning() ? 1 : 0;
+}
 
 // SDL runs event watches synchronously from inside applicationWillTerminate,
 // so this fires even when the emulator loop is between pumps (or already

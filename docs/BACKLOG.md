@@ -68,7 +68,32 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   `RailRow` rebuilds the button, and the old copy's `onDisappear` removed the
   new copy's touch area. `InteractiveArea` now only removes its own entry.
   Tested with real taps over 8 rotations. Debug hook `logAreas`.
+- [x] **Keyboard and disk buttons slid from the middle into the corner when the
+  Duo unfolds** (Thomas, 2026-12-19; new in 0.8.4, from the Live Activities glide
+  above). For a moment after unfolding iOS reports the lower 285 pt of the column
+  as taken (log: `bottom 287`, then 0); `setSideRail` treated that like a
+  fading clock: 0.45 s wait, 0.3 s glide. Now only space freed at the *top*
+  glides. Duo simulator, recorded: buttons in place from the first visible
+  frame; clock glide at launch still there. Not on a real Duo yet.
 - [ ] Scanlines are not drawn on an external display (never were).
+
+## Bluetooth mouse on iPhone (4★ AUS review, 2026-12-19, for 0.8.4)
+
+- [x] **A mouse did not move the pointer on iPhone.** iPhone has no system pointer:
+  GameController reports raw movement and buttons, which SDL passes on only in
+  relative mode, and AssistiveTouch adds a finger touch to every click but
+  never a position. Amigo captured the mouse only after a click inside the
+  window, which cannot happen there. Now a connected mouse is captured on its
+  own (`video_sdl.cpp`, "mouse on iPhone"), also moves the pointer in 1:1
+  mode, AssistiveTouch's copy of a click is dropped, and a click on Amigo's own
+  buttons does not click in the Amiga. iPad and Mac keep their path.
+- [x] Mouse movement below one point was cut off on every device; now carried over.
+- Checked with injected SDL events (`debug-mouse.txt`: `mouse`, `rel`, `rdown`,
+  `rup`, `overlay`) on the Duo simulator, relative (AROS) and 1:1 (Kickstart 3.1).
+- [ ] **Not tried with a real mouse on a real iPhone.** Open: does GameController
+  report movement with AssistiveTouch off, does the touch arrive within 60 ms
+  of the button, and does AssistiveTouch keep the right button for itself?
+- [ ] iPad: does iOS honour SDL's pointer lock under the overlay window? Not checked.
 
 ## Duo side rail, Apple keyboard, setting notes: branch `duo-side-rail` (2026-12-18, in 0.8.3)
 

@@ -40,14 +40,19 @@ final class PassthroughWindow: UIWindow {
         // A presented modal (the document picker) covers the screen and
         // reports no interactive rects of its own — keep filtering and it
         // would be visible but untouchable.
+        // On iPhone a mouse click arrives twice, as a button and as a touch:
+        // tell the core when the touch is ours, so it drops the button.
         if OverlayState.shared.modalActive {
+            ipaduae_overlay_touched()
             return super.hitTest(point, with: event)
         }
         let rects = OverlayState.shared.interactiveRects
         guard rects.values.contains(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) else {
             return nil
         }
-        return super.hitTest(point, with: event)
+        let hit = super.hitTest(point, with: event)
+        if hit != nil { ipaduae_overlay_touched() }
+        return hit
     }
 }
 
@@ -215,6 +220,11 @@ final class OverlayInstaller {
                     case "up": ipaduae_debug_mouse(2, x, y)
                     case "tdown": ipaduae_debug_mouse(3, x, y)
                     case "tup": ipaduae_debug_mouse(4, x, y)
+                    case "mouse": ipaduae_debug_mouse(5, x, 0)
+                    case "rel": ipaduae_debug_mouse(6, x, y)
+                    case "rdown": ipaduae_debug_mouse(7, x, y)
+                    case "rup": ipaduae_debug_mouse(8, x, y)
+                    case "overlay": ipaduae_overlay_touched()
                     case "sync": ipaduae_debug_click_sync(Int32(x))
                     default: break
                     }
@@ -237,6 +247,8 @@ final class OverlayInstaller {
         #if DEBUG
         // Mouse script: Documents/debug-mouse.txt, one step per line:
         // "move x y", "down x y", "up x y" (window points), "wait ms",
+        // "mouse 0|1" (pretend one is attached, iPhone), "rel dx dy",
+        // "rdown", "rup", "overlay" (a touch on Amigo's own UI),
         // "sync 0|1" (the 1:1 click-ordering fix). Real SDL events, so the
         // whole button path runs.
         // Crash on purpose, to check the crash record in amigo-log.txt.
@@ -574,13 +586,19 @@ final class OverlayState: ObservableObject {
     /// the Live Activities, but fades them out for another quarter second.
     /// Moving up at once put the buttons underneath them, so wait, then
     /// glide. Making room for them stays immediate.
+    ///
+    /// Only at the top, where iOS draws them. At the bottom there is only the
+    /// camera, which does not fade: right after the Duo unfolds iOS still
+    /// reports it there for a moment, and gliding made the keyboard and disk
+    /// buttons travel from the middle of the column into the corner.
     func setSideRail(_ rail: SideRail?) {
         // Every layout pass asks again; that must not restart the wait.
         if let pendingRail, pendingRail.rail == rail { return }
         pendingRail?.work.cancel()
         pendingRail = nil
         guard rail != sideRail else { return }
-        if let rail, let old = sideRail, rail.onlyFreesSpace(since: old) {
+        if let rail, let old = sideRail, rail.onlyFreesSpace(since: old), rail.top < old.top {
+            if rail.bottom != old.bottom { applySideRail(rail.keepingTop(of: old)) }
             let work = DispatchWorkItem { [weak self] in
                 withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.3)) {
                     self?.applySideRail(rail)

@@ -40,6 +40,7 @@ void ipaduae_set_floppy_speed(int speed);
 int ipaduae_floppy_speed(void);
 const char *ipaduae_floppy_name(int drive);
 void ipaduae_set_cpu_speed_step(int step);
+void ipaduae_overlay_touched(void);
 void ipaduae_debug_mouse(int kind, float x, float y);
 void ipaduae_debug_click_sync(int on);
 void ipaduae_log_event(const char *text);

@@ -1441,7 +1441,7 @@ index 73a3ff4a..47b18b1c 100644
          return 0;
      }
 diff --git a/od-unix/video_sdl.cpp b/od-unix/video_sdl.cpp
-index 13e88b9d..e6c270f3 100644
+index 13e88b9d..af3a6e46 100644
 --- a/od-unix/video_sdl.cpp
 +++ b/od-unix/video_sdl.cpp
 @@ -4,6 +4,9 @@
@@ -2181,7 +2181,7 @@ index 13e88b9d..e6c270f3 100644
      if (s_status_texture) {
          SDL_DestroyTexture(s_status_texture);
          s_status_texture = NULL;
-@@ -1790,6 +2315,380 @@ void unix_video_shutdown(void)
+@@ -1790,6 +2315,615 @@ void unix_video_shutdown(void)
      s_available = false;
  }
  
@@ -2435,10 +2435,16 @@ index 13e88b9d..e6c270f3 100644
 +/* DEBUG hooks (Swift, DEBUG builds only): inject a real SDL mouse event
 + * so the whole button path above can be exercised in the simulator, and
 + * switch the ordering fix off to compare. kind 0 = move, 1 = left down,
-+ * 2 = left up, 3/4 = finger down/up; x/y in window points. */
++ * 2 = left up, 3/4 = finger down/up; x/y in window points. 5 = a mouse
++ * is attached (x 1) or not (x 0), whatever the hardware says, 6 = relative movement, 7/8 = right down/up. */
++static int s_phone_mouse_fake = -1;
 +extern "C" void ipaduae_debug_mouse(int kind, float x, float y)
 +{
 +    if (!s_window) {
++        return;
++    }
++    if (kind == 5) {
++        s_phone_mouse_fake = x != 0.0f ? 1 : 0;
 +        return;
 +    }
 +    SDL_Event e;
@@ -2460,6 +2466,17 @@ index 13e88b9d..e6c270f3 100644
 +        e.motion.windowID = wid;
 +        e.motion.x = x;
 +        e.motion.y = y;
++    } else if (kind == 6) {
++        e.type = SDL_EVENT_MOUSE_MOTION;
++        e.motion.windowID = wid;
++        e.motion.xrel = x;
++        e.motion.yrel = y;
++    } else if (kind == 7 || kind == 8) {
++        e.type = kind == 7 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
++        e.button.windowID = wid;
++        e.button.button = SDL_BUTTON_RIGHT;
++        e.button.down = kind == 7;
++        e.button.clicks = 1;
 +    } else {
 +        e.type = kind == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
 +        e.button.windowID = wid;
@@ -2557,25 +2574,244 @@ index 13e88b9d..e6c270f3 100644
 +        unix_input_mouse_button(0, true);
 +    }
 +}
++/* Bluetooth/USB mouse on iPhone.
++ *
++ * iPhone has no system pointer. GameController reports raw movement and
++ * buttons (SDL passes the movement on only in relative mode), and iOS
++ * itself knows mice only through AssistiveTouch, which turns every click
++ * into a finger touch at its own cursor and never reports that cursor's
++ * position. Waiting for a first click inside the window, as on the iPad,
++ * therefore never captured anything. So on iPhone:
++ *  - a connected mouse is captured for as long as the window has focus;
++ *  - in 1:1 mode its movement drives a position kept here;
++ *  - the touch that comes with a click is dropped, or the click would
++ *    count twice and the pointer would jump to AssistiveTouch's cursor;
++ *  - a left press waits up to PHONE_TAP_MS for that touch: if it lands on
++ *    one of Amigo's own buttons, the Amiga must not be clicked as well.
++ * The touch can arrive just before or just after the button report. */
++extern "C" int ipaduae_assistive_touch_running(void);   /* UAEMain.mm */
++#define PHONE_TAP_MS 60
++static bool s_phone_mouse = false;
++static bool s_phone_placed = false;          /* position below is valid */
++static float s_phone_x = 0.0f, s_phone_y = 0.0f;  /* window points */
++static float s_phone_prev_x = 0.0f, s_phone_prev_y = 0.0f; /* before the last touch */
++static int s_phone_down = 0;                 /* buttons the guest sees held */
++static bool s_phone_press_waits = false;     /* left press not yet sent */
++static bool s_phone_press_lifted = false;    /* ...and already released */
++static bool s_phone_press_unclaimed = false; /* its touch not yet seen */
++static Uint64 s_phone_press_ticks = 0;
++static Uint64 s_phone_release_at = 0;        /* deferred release, 0 = none */
++static Uint64 s_overlay_touch_ticks = 0;     /* last touch on Amigo's UI */
++
++extern "C" void ipaduae_overlay_touched(void)
++{
++    s_overlay_touch_ticks = SDL_GetTicks();
++}
++
++static void phone_button(int b, bool down)
++{
++    if (down) {
++        s_phone_down |= 1 << b;
++    } else if (s_phone_down & (1 << b)) {
++        s_phone_down &= ~(1 << b);
++    } else {
++        return;
++    }
++    sync_button(b, down);
++}
++
++static void phone_release_all(void)
++{
++    s_phone_press_waits = false;
++    s_phone_press_unclaimed = false;
++    s_phone_release_at = 0;
++    for (int b = 0; b < 3; b++) {
++        phone_button(b, false);
++    }
++}
++
++static void phone_send_press(void)
++{
++    s_phone_press_waits = false;
++    phone_button(0, true);
++    if (s_phone_press_lifted) {
++        /* Lifted while waiting: leave the guest time to see the press. */
++        s_phone_release_at = SDL_GetTicks() + 60;
++    }
++}
++
++/* Keep the 1:1 position on the picture, so the pointer turns round at its
++ * edge instead of travelling through the black bars first. */
++static void phone_clamp(void)
++{
++    int ww = 0, wh = 0, pw = 0, ph = 0;
++    if (!s_window || !s_present_map_valid) {
++        return;
++    }
++    SDL_GetWindowSize(s_window, &ww, &wh);
++    SDL_GetWindowSizeInPixels(s_window, &pw, &ph);
++    if (ww <= 0 || wh <= 0 || pw <= 0 || ph <= 0) {
++        return;
++    }
++    const float kx = (float)ww / (float)pw, ky = (float)wh / (float)ph;
++    const float x0 = SDL_max(0.0f, s_present_dst.x * kx);
++    const float y0 = SDL_max(0.0f, s_present_dst.y * ky);
++    const float x1 = SDL_min((float)ww, (s_present_dst.x + s_present_dst.w) * kx);
++    const float y1 = SDL_min((float)wh, (s_present_dst.y + s_present_dst.h) * ky);
++    if (!s_phone_placed) {
++        s_phone_placed = true;
++        s_phone_x = (x0 + x1) * 0.5f;
++        s_phone_y = (y0 + y1) * 0.5f;
++    }
++    s_phone_x = SDL_clamp(s_phone_x, x0, x1);
++    s_phone_y = SDL_clamp(s_phone_y, y0, y1);
++}
++
++/* 1:1 movement; false when the guest cannot be positioned (KS 1.3), so
++ * the caller moves it relatively. */
++static bool phone_move_abs(float dx, float dy)
++{
++    int bx = 0, by = 0;
++    if (currprefs.input_tablet <= 0 || !mousehack_alive()) {
++        return false;
++    }
++    phone_clamp();
++    s_phone_x += dx;
++    s_phone_y += dy;
++    phone_clamp();
++    if (window_point_to_emulated(s_phone_x, s_phone_y, &bx, &by)) {
++        abs_move(bx, by);
++    }
++    return true;
++}
++
++static void phone_mouse_button(int b, bool down)
++{
++    if (b != 0) {
++        phone_button(b, down);
++        return;
++    }
++    const Uint64 now = SDL_GetTicks();
++    if (!down) {
++        if (s_phone_press_waits) {
++            s_phone_press_lifted = true;
++        } else if (!s_phone_release_at) {
++            phone_button(0, false);
++        }
++        return;
++    }
++    if (s_phone_release_at) {
++        /* Second click of a double click: finish the first one now. */
++        s_phone_release_at = 0;
++        phone_button(0, false);
++    }
++    s_phone_press_ticks = now;
++    s_phone_press_lifted = false;
++    s_phone_press_unclaimed = false;
++    if (!ipaduae_assistive_touch_running() && s_phone_mouse_fake != 1) {
++        phone_send_press();
++        return;
++    }
++    if (s_touch_primary_active && now - s_touch_down_ticks < PHONE_TAP_MS) {
++        /* The touch came first and was taken for a finger: undo it. */
++        const SDL_FingerID id = s_touch_primary_finger;
++        touch_reset_all();
++        pen_ignore_finger(id);
++        if (currprefs.input_tablet > 0 && mousehack_alive()) {
++            s_phone_x = s_phone_prev_x;
++            s_phone_y = s_phone_prev_y;
++            phone_move_abs(0.0f, 0.0f);
++        }
++        phone_send_press();
++        return;
++    }
++    s_phone_press_waits = true;
++    s_phone_press_unclaimed = true;
++}
++
++/* True if this new touch is AssistiveTouch's copy of a mouse click. */
++static bool phone_claims_touch(SDL_FingerID id)
++{
++    if (!s_phone_mouse || !s_phone_press_unclaimed ||
++        SDL_GetTicks() - s_phone_press_ticks >= 2 * PHONE_TAP_MS) {
++        return false;
++    }
++    s_phone_press_unclaimed = false;
++    pen_ignore_finger(id);
++    if (s_phone_press_waits) {
++        phone_send_press();
++    }
++    return true;
++}
++
++static void phone_mouse_poll(void)
++{
++    static const bool phone = !SDL_IsTablet();
++    const bool want = phone && s_window &&
++        (s_phone_mouse_fake >= 0 ? s_phone_mouse_fake != 0 : SDL_HasMouse()) &&
++        SDL_GetKeyboardFocus() == s_window;
++
++    if (want != s_phone_mouse) {
++        write_log(_T("iPadUAE mouse: iPhone mouse %s, AssistiveTouch %s\n"),
++            want ? _T("captured") : _T("released"),
++            ipaduae_assistive_touch_running() ? _T("on") : _T("off"));
++        if (!want) {
++            phone_release_all();
++        }
++        s_phone_mouse = want;
++        unix_video_set_mouse_grab(want);
++    } else if (want && !s_mouse_grabbed) {
++        unix_video_set_mouse_grab(true);
++    }
++    if (!s_phone_mouse) {
++        return;
++    }
++    const Uint64 now = SDL_GetTicks();
++    if (s_phone_press_waits) {
++        if (s_overlay_touch_ticks &&
++            s_overlay_touch_ticks + PHONE_TAP_MS >= s_phone_press_ticks) {
++            /* The click was meant for one of Amigo's buttons. */
++            s_phone_press_waits = false;
++            s_phone_press_unclaimed = false;
++        } else if (now - s_phone_press_ticks >= PHONE_TAP_MS) {
++            phone_send_press();
++        }
++    } else if (s_phone_release_at && now >= s_phone_release_at) {
++        s_phone_release_at = 0;
++        phone_button(0, false);
++    }
++}
 +#endif
++
++/* The iPhone keeps a connected mouse captured: there is no system pointer
++ * to give back, and Esc belongs to the Amiga. */
++static bool phone_mouse_captured(void)
++{
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    return s_phone_mouse;
++#else
++    return false;
++#endif
++}
 +
  static int unix_video_poll_internal(bool *quit_requested, bool input_events)
  {
      SDL_Event event;
-@@ -1823,6 +2722,12 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1823,6 +2957,13 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
          got = 1;
      }
  
 +#if defined(__APPLE__) && TARGET_OS_IPHONE
 +    touch_process_pending_click();
 +    shift_reconcile();
++    phone_mouse_poll();
 +#endif
 +    process_held_buttons();
 +
      while (SDL_PollEvent(&event)) {
          got = 1;
          switch (event.type) {
-@@ -1856,13 +2761,21 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1856,20 +2997,75 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (event.key.repeat) {
                  break;
              }
@@ -2594,12 +2830,14 @@ index 13e88b9d..e6c270f3 100644
              }
 -            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_G &&
 +#endif
-+            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_G && s_mouse_grabbed &&
++            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_G && s_mouse_grabbed && !phone_mouse_captured() &&
                  (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
                  unix_video_set_mouse_grab(false);
                  break;
-@@ -1870,6 +2783,52 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
-             if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && s_mouse_grabbed) {
+             }
+-            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && s_mouse_grabbed) {
++            if (event.key.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && s_mouse_grabbed &&
++                !phone_mouse_captured()) {
                  unix_video_set_mouse_grab(false);
              }
 +#if defined(__APPLE__) && TARGET_OS_IPHONE
@@ -2651,11 +2889,16 @@ index 13e88b9d..e6c270f3 100644
              unix_input_keyboard_key((int)event.key.scancode, event.key.type == SDL_EVENT_KEY_DOWN,
                  unix_input_lock_state_from_sdl(event.key.mod));
              break;
-@@ -1881,6 +2840,14 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1881,16 +3077,55 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                  s_suppressed_mouse_buttons &= event.motion.state;
                  break;
              }
-+            if (currprefs.input_tablet > 0) {
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++            if (s_phone_mouse && phone_move_abs(event.motion.xrel, event.motion.yrel)) {
++                break;
++            }
++#endif
++            if (currprefs.input_tablet > 0 && !phone_mouse_captured()) {
 +                /* Absolute pointer (tablet/mousehack): no capture needed. */
 +                int bx = 0, by = 0;
 +                if (window_point_to_emulated(event.motion.x, event.motion.y, &bx, &by)) {
@@ -2664,9 +2907,18 @@ index 13e88b9d..e6c270f3 100644
 +                break;
 +            }
              if (s_mouse_grabbed) {
-                 unix_input_mouse_motion((int)event.motion.xrel, (int)event.motion.yrel);
+-                unix_input_mouse_motion((int)event.motion.xrel, (int)event.motion.yrel);
++                /* Movement comes in fractions; cutting them off swallowed
++                 * slow movement. Carry the rest into the next event. */
++                static float rest_x = 0.0f, rest_y = 0.0f;
++                rest_x += event.motion.xrel;
++                rest_y += event.motion.yrel;
++                const int mx = (int)rest_x, my = (int)rest_y;
++                rest_x -= (float)mx;
++                rest_y -= (float)my;
++                unix_input_mouse_motion(mx, my);
              }
-@@ -1888,6 +2855,15 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+             break;
          case SDL_EVENT_MOUSE_BUTTON_DOWN:
          case SDL_EVENT_MOUSE_BUTTON_UP:
          {
@@ -2682,7 +2934,19 @@ index 13e88b9d..e6c270f3 100644
              if (!input_events) {
                  break;
              }
-@@ -1915,9 +2891,20 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++            if (s_phone_mouse) {
++                const int pb = unix_mouse_button_from_sdl(event.button.button);
++                if (pb >= 0) {
++                    phone_mouse_button(pb, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
++                }
++                break;
++            }
++#endif
+             SDL_MouseButtonFlags button_mask = unix_mouse_button_mask(event.button.button);
+             if (button_mask && (s_suppressed_mouse_buttons & button_mask)) {
+                 if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+@@ -1915,9 +3150,20 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
                      s_status_click_button = 0;
                      break;
                  }
@@ -2704,7 +2968,7 @@ index 13e88b9d..e6c270f3 100644
                  unix_input_mouse_button(button, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
              }
              break;
-@@ -1926,14 +2913,289 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
+@@ -1926,14 +3172,299 @@ static int unix_video_poll_internal(bool *quit_requested, bool input_events)
              if (!input_events) {
                  break;
              }
@@ -2753,6 +3017,9 @@ index 13e88b9d..e6c270f3 100644
 +                    break;
 +                }
 +            }
++            if (phone_claims_touch(event.tfinger.fingerID)) {
++                break;
++            }
 +            s_touch_finger_count++;
 +            if (s_touch_finger_count > s_touch_max_fingers) {
 +                s_touch_max_fingers = s_touch_finger_count;
@@ -2782,6 +3049,11 @@ index 13e88b9d..e6c270f3 100644
 +                     * drag-draw keeps working. */
 +                    if (mousehack_alive() &&
 +                        window_point_to_emulated(event.tfinger.x * win_w, event.tfinger.y * win_h, &bx, &by)) {
++                        phone_clamp();
++                        s_phone_prev_x = s_phone_x;
++                        s_phone_prev_y = s_phone_y;
++                        s_phone_x = event.tfinger.x * win_w;
++                        s_phone_y = event.tfinger.y * win_h;
 +                        abs_move(bx, by);
 +                    }
 +                    sync_button(0, true);
@@ -2866,6 +3138,8 @@ index 13e88b9d..e6c270f3 100644
 +                    if (mousehack_alive()) {
 +                        int bx = 0, by = 0;
 +                        if (window_point_to_emulated(event.tfinger.x * win_w, event.tfinger.y * win_h, &bx, &by)) {
++                            s_phone_x = event.tfinger.x * win_w;
++                            s_phone_y = event.tfinger.y * win_h;
 +                            abs_move(bx, by);
 +                        }
 +                    } else {
@@ -2996,7 +3270,7 @@ index 13e88b9d..e6c270f3 100644
          case SDL_EVENT_JOYSTICK_ADDED:
          case SDL_EVENT_JOYSTICK_REMOVED:
          case SDL_EVENT_GAMEPAD_ADDED:
-@@ -1962,6 +3224,166 @@ int unix_video_poll_window_events(bool *quit_requested)
+@@ -1962,6 +3493,166 @@ int unix_video_poll_window_events(bool *quit_requested)
      return unix_video_poll_internal(quit_requested, false);
  }
  
@@ -3163,7 +3437,7 @@ index 13e88b9d..e6c270f3 100644
  static void unix_video_present_on_event_thread(const struct unix_video_frame *frame)
  {
      if (!frame || !frame->pixels || frame->width <= 0 || frame->height <= 0 || frame->rowbytes <= 0) {
-@@ -1981,15 +3403,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -1981,15 +3672,26 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
      if (!ensure_texture(frame->width, frame->height, frame->pixbytes, frame->backbuffers)) {
          return;
      }
@@ -3194,7 +3468,7 @@ index 13e88b9d..e6c270f3 100644
      SDL_SetRenderLogicalPresentation(s_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
      int output_width = 0;
      int output_height = 0;
-@@ -1998,18 +3431,28 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
+@@ -1998,18 +3700,28 @@ static void unix_video_present_on_event_thread(const struct unix_video_frame *fr
          !make_video_layout(frame, filter, output_width, output_height, &layout)) {
          return;
      }
