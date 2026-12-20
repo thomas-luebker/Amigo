@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261222 (branch duo-followups; adds the iPhone mouse and the unfold fix), not uploaded yet; 20261221 from `c8b3d6a` is on TestFlight (uploaded 2026-12-18 15:03 PST, VALID)
+## 0.8.4 — build 20261222 from `1b39438` (branch duo-followups; adds the iPhone mouse and the unfold fix), uploaded 2026-12-19 11:19 PST, VALID
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
