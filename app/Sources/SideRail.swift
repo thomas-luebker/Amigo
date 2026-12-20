@@ -185,3 +185,37 @@ struct OverlayCircle: View {
             .contentShape(Rectangle())
     }
 }
+
+/// A button with a second action on a long press. The button still fires when
+/// the finger lifts after a long press, so that tap is swallowed.
+struct HoldButton<Label: View>: View {
+    let action: () -> Void
+    let hold: () -> Void
+    @ViewBuilder let label: Label
+    @State private var held = false
+
+    init(action: @escaping () -> Void, hold: @escaping () -> Void,
+         @ViewBuilder label: () -> Label) {
+        self.action = action
+        self.hold = hold
+        self.label = label()
+    }
+
+    var body: some View {
+        Button {
+            if held { held = false } else { action() }
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                // A new touch: forget a long press that ended off the button.
+                .onChanged { _ in held = false }
+                .onEnded { _ in
+                    held = true
+                    hold()
+                }
+        )
+    }
+}

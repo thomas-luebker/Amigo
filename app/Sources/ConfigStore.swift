@@ -356,7 +356,7 @@ enum ConfigStore {
         for key in ["cpu_type", "cpu_model", "fpu_model", "chipset", "chipset_compatible",
                     "cpu_24bit_addressing", "cpu_compatible", "cycle_exact",
                     "cpu_cycle_exact", "cpu_memory_cycle_exact", "blitter_cycle_exact",
-                    "cpu_data_cache", "mmu_model", "chipmem_size", "fastmem_size",
+                    "cpu_data_cache", "mmu_model", "chipmem_size", "bogomem_size", "fastmem_size",
                     "z3mem_size", "gfxcard_size", "gfxcard_type", "gfxcard_hardware_sprite",
                     "kickstart_rom_file", "kickstart_ext_rom_file", "cachesize"] {
             removeAll(key)
@@ -437,9 +437,34 @@ enum ConfigStore {
         }
     }
 
-    private static func restart() {
-        NSLog("iPadUAE: restarting with config %@", configURL.path)
-        ipaduae_restart_with_config(configURL.path)
+    /// Read by the core on a restart that keeps the floppies, see restart().
+    private static var restartURL: URL {
+        configurationsDir.appendingPathComponent(".restart.uae")
+    }
+
+    /// Inserting a floppy never touches default.uae, so a restart that reads
+    /// that file comes up with empty drives (issue #10). The inserted disks go
+    /// into a copy used for this one restart instead: written to default.uae
+    /// they would come back at every launch, and the Amiga would boot from
+    /// them rather than from the hard drive.
+    private static func restart(keepFloppies: Bool = true) {
+        var url = configURL
+        // The CD32 has no floppy drive, and a disk would boot before its CD.
+        if keepFloppies && !cd32Active {
+            let keys = (0..<4).map { "floppy\($0)=" }
+            var lines = readLines().filter { line in !keys.contains { line.hasPrefix($0) } }
+            while lines.last?.isEmpty == true { lines.removeLast() }
+            for drive in 0..<4 {
+                guard let name = ipaduae_floppy_name(Int32(drive)) else { continue }
+                lines.append(keys[drive] + String(cString: name))
+            }
+            let text = lines.joined(separator: "\n") + "\n"
+            if (try? text.write(to: restartURL, atomically: true, encoding: .utf8)) != nil {
+                url = restartURL
+            }
+        }
+        NSLog("iPadUAE: restarting with config %@", url.path)
+        ipaduae_restart_with_config(url.path)
         // The new config may carry a different speed step; Low Power Mode
         // decides again (and keeps re-asserting while it holds).
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { LowPowerSpeed.shared.update() }
@@ -451,6 +476,9 @@ enum ConfigStore {
         var chipset: String   // "ocs" | "ecs" | "ecs_agnus" (A500 preset) | "aga"
         var cpu: Int          // 68000, 68020, 68030, 68040, 68060
         var chipHalfMB: Int   // chipmem in 0.5MB units: 1, 2, 4
+        /// bogomem in 256K units: 0 = none, 2 = 512K. WinUAE's default is
+        /// 512K, which is what every config without the key has always had.
+        var slow256K: Int = 2
         var fastMB: Int       // 0, 4, 8
         var z3MB: Int         // 0, 64, 128, 256
         var rtgMB: Int        // 0, 8, 16, 32
@@ -499,6 +527,7 @@ enum ConfigStore {
             chipset: currentValue("chipset") ?? "aga",
             cpu: intVal("cpu_model", 68020),
             chipHalfMB: intVal("chipmem_size", 4),
+            slow256K: intVal("bogomem_size", 2),
             fastMB: intVal("fastmem_size", 8),
             z3MB: intVal("z3mem_size", 0),
             rtgMB: min(intVal("gfxcard_size", 0), maxRTGMegabytes),
@@ -531,7 +560,7 @@ enum ConfigStore {
         removeAll("hardfile2")
         let geo = isRDB(url: url) ? "0,0,0,512" : "32,1,2,512"
         append("hardfile2", "rw,DH0:\(canonicalPath(url.path)),\(geo),0,,uae0")
-        restart()
+        restart(keepFloppies: false)   // this image must boot, not a floppy
     }
 
     private static func writeMachine(_ m: Machine) {
@@ -586,6 +615,7 @@ enum ConfigStore {
             removeAll("mmu_model")
         }
         set("chipmem_size", String(m.chipHalfMB))
+        set("bogomem_size", String(m.slow256K))
         set("fastmem_size", String(m.fastMB))
         set("z3mem_size", String(m.z3MB))
         if m.rtgMB > 0 {
@@ -714,7 +744,7 @@ enum ConfigStore {
         // The loaded setup carries its own drive count; adopt it rather
         // than leaving the menu showing this device's previous one.
         OverlayState.shared.refreshFloppyDrivesFromConfig()
-        restart()
+        restart(keepFloppies: false)   // another setup, with its own media
     }
 
     static func deleteConfiguration(name: String) {

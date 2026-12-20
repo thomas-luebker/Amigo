@@ -120,6 +120,12 @@ struct MachinePanel: View {
                     .pickerStyle(.segmented)
                     note("Memory shared by graphics and sound. 512 K or 1 MB suits A500 games, 2 MB everything later.")
 
+                    Toggle("Slow RAM (512 K)", isOn: Binding(
+                        get: { m.slow256K > 0 },
+                        set: { m.slow256K = $0 ? 2 : 0 }))
+                        .font(.subheadline)
+                    note("The A500's memory expansion. Some old games and demos need it, a few fail with it.")
+
                     Text("Fast RAM").font(.caption).foregroundStyle(Color.note)
                     Picker("Fast RAM", selection: $m.fastMB) {
                         Text("None").tag(0)

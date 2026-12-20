@@ -95,7 +95,7 @@ enum CloudSync {
     /// Files that are never mirrored: the live config the core rewrites
     /// constantly, and the crash-recovery snapshot, which is meaningful
     /// only on the device that wrote it.
-    private static let neverSync: Set<String> = ["default.uae", ".last-good.uae"]
+    private static let neverSync: Set<String> = ["default.uae", ".last-good.uae", ".restart.uae"]
 
     /// iCloud's own per-file ceiling is 50 GB, but anything this large in
     /// an Amiga folder is a mistake worth not acting on.

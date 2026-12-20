@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261222 from `1b39438` (branch duo-followups; adds the iPhone mouse and the unfold fix), uploaded 2026-12-19 11:19 PST, VALID
+## 0.8.4 — build 20261223 (branch duo-followups; adds the issue #10 fixes), not uploaded yet; 20261222 from `1b39438` is on TestFlight (uploaded 2026-12-19 11:19 PST, VALID)
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
@@ -124,6 +124,9 @@ en-US What's New, draft:
     • Fit and Fill: the picture now glides to its new size instead of jumping.
     • iPhone Duo: the buttons beside the picture stay clear of Live Activities and line up with the clock. The picture and keyboard buttons keep working after you turn the closed Duo.
     • Mouse on iPhone: a connected Bluetooth mouse now moves the Amiga pointer. Turn on AssistiveTouch in iOS Settings first; Controls & Help shows where. Slow mouse movement is also more precise, on iPad too.
+    • Floppies stay in the drives when a machine change restarts the Amiga.
+    • New switch for Slow RAM (Menu › Machine): some old games and demos need the 512 K, others fail with it.
+    • A long press on the keyboard or picture button only opens the extra buttons; it no longer triggers the button itself as well.
 
 de-DE What's New, draft:
 
@@ -131,6 +134,9 @@ de-DE What's New, draft:
     • Fit und Fill: Das Bild gleitet jetzt in die neue Größe, statt zu springen.
     • iPhone Duo: Die Tasten neben dem Bild kommen Live-Aktivitäten nicht mehr in die Quere und liegen auf einer Linie mit der Uhr. Bild- und Tastaturtaste funktionieren auch nach dem Drehen des zugeklappten Duo.
     • Maus am iPhone: Eine verbundene Bluetooth-Maus bewegt jetzt den Amiga-Zeiger. Vorher AssistiveTouch in den iOS-Einstellungen einschalten; wo, steht unter Controls & Help. Langsame Mausbewegungen sind außerdem genauer, auch auf dem iPad.
+    • Disketten bleiben im Laufwerk, wenn eine Änderung an der Maschine den Amiga neu startet.
+    • Neuer Schalter für Slow RAM (Menü › Machine): Manche alten Spiele und Demos brauchen die 512 K, andere laufen damit nicht.
+    • Langes Drücken auf die Tastatur- oder Bildtaste öffnet nur noch die Zusatztasten und löst die Taste nicht mehr mit aus.
 
 Promotional text, draft:
 
@@ -149,7 +155,10 @@ TestFlight (What to Test):
     5. iPhone Duo closed: turn it from portrait to landscape with the hinge at the bottom, and back. The arrow and keyboard buttons should work in every position.
     6. Bluetooth mouse on an iPhone (pair it under iOS Settings › Accessibility › Touch › AssistiveTouch › Devices, AssistiveTouch on). The Amiga pointer should follow without clicking first. One click = one click, double-click opens an icon, dragging works, the right button opens the Amiga menus. Clicking Amigo's own buttons must not click in the Amiga. Try 1:1 Mouse on and off, and once with AssistiveTouch off.
     7. iPhone Duo: open it while Amigo is running, from portrait and from landscape. The keyboard and disk buttons should be in the lower corner at once, not slide there from the middle.
-    8. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
+    8. Insert a floppy, change something under Menu › Machine and restart. The floppy should still be in the drive. After closing Amigo completely and opening it again, the drives are empty, as before.
+    9. Menu › Machine › Slow RAM off: SysInfo should no longer show the 512 K.
+    10. Hold the keyboard button, then the arrow button: only the extra buttons should appear. A short tap works as before.
+    11. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
 
 ## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, submitted for review 2026-12-18 17:42 UTC (WAITING_FOR_REVIEW, tag `v0.8.3`); What's New + promo pushed and read back (en/de)
 

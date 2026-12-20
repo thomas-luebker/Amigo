@@ -77,6 +77,25 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   frame; clock glide at launch still there. Not on a real Duo yet.
 - [ ] Scanlines are not drawn on an external display (never were).
 
+## Issue #10, Vweber73 (2026-12-20, for 0.8.4, build 20261223)
+
+Answered on GitHub. Checked with real touches (XCUITest, iPhone 17 simulator).
+
+- [x] **Restarts emptied the floppy drives.** Inserting a disk never touches
+  `default.uae`, and every machine change reloads that file. `ConfigStore.restart`
+  now reads a one-off copy, `.restart.uae`, with the inserted disks. Not written
+  to `default.uae`, or they would come back at every launch and boot before
+  the hard drive. Still empty on purpose: loading a saved setup, an image handed
+  over by Amiga Imager, the CD32.
+- [x] **Slow RAM switch** (Machine). The key was never written, so WinUAE's 512 K
+  default always applied. Existing setups and all presets keep the 512 K.
+- [x] **Long press** on the keyboard and picture buttons also fired the tap
+  (`HoldButton`).
+- [ ] Wait for blitter (`waiting_blits`, off today) and collision level (already
+  full): no settings. Asked which titles need them.
+- [ ] FPU choice on the 030 (always 68882 today).
+- [ ] Load-and-go WHDLoad (`.lha` in, HDF built on the fly), no date.
+
 ## Bluetooth mouse on iPhone (4★ AUS review, 2026-12-19, for 0.8.4)
 
 - [x] **A mouse did not move the pointer on iPhone.** iPhone has no system pointer:
@@ -133,8 +152,8 @@ Feedback on 20261218 from a real Duo (2026-12-18), in build 20261219:
   shows none. Live Activities: see *After 0.8.3*.
 
 HIG review, iPhone and iPad, open:
-- [ ] Long press on the keyboard button opens the extras *and* toggles the keyboard
-  (picture fit: same code). Older bug.
+- [x] Long press on the keyboard button opens the extras *and* toggles the keyboard
+  (picture fit: same code). Older bug. Fixed 2026-12-20, see issue #10.
 - [ ] iPhone landscape with keyboard + joystick overflows: gear and fit leave
   the top, disk lands on the gear. Older bug. The unused 62 pt side margins could
   take the buttons, as on the Duo.

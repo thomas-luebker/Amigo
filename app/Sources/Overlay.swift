@@ -1341,20 +1341,16 @@ struct QuickControls: View {
     // Primary: one tap toggles the keyboard. Long press reveals
     // the rest rather than adding a second permanent button.
     private var keyboardButton: some View {
-        Button {
+        HoldButton {
             state.showKeyboard.toggle()
+            wake()
+        } hold: {
+            withAnimation(.easeOut(duration: 0.15)) { state.quickExpanded.toggle() }
             wake()
         } label: {
             OverlayCircle(icon: state.showKeyboard ? "keyboard.chevron.compact.down" : "keyboard",
                           on: state.showKeyboard)
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                withAnimation(.easeOut(duration: 0.15)) { state.quickExpanded.toggle() }
-                wake()
-            }
-        )
         .accessibilityLabel(state.showKeyboard ? "Hide Keyboard" : "Show Keyboard")
         .accessibilityAction(named: "More Input Controls") { state.quickExpanded.toggle() }
         .opacity(state.showKeyboard || state.quickExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
@@ -1444,8 +1440,11 @@ struct QuickDisplay: View {
     private static let zoomAnimation = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.25)
 
     private var fitButton: some View {
-        Button {
+        HoldButton {
             state.togglePictureZoom()
+            wake()
+        } hold: {
+            withAnimation(.easeOut(duration: 0.15)) { state.quickDisplayExpanded.toggle() }
             wake()
         } label: {
             // The arrows show what a tap does, as in a video player.
@@ -1453,13 +1452,6 @@ struct QuickDisplay: View {
                                                           : "arrow.down.right.and.arrow.up.left",
                           on: state.pictureMode == .fill)
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                withAnimation(.easeOut(duration: 0.15)) { state.quickDisplayExpanded.toggle() }
-                wake()
-            }
-        )
         .accessibilityLabel(state.pictureMode == .fit ? "Fill Screen" : "Fit Picture")
         .accessibilityAction(named: "More Display Controls") { state.quickDisplayExpanded.toggle() }
         .opacity(state.quickDisplayExpanded ? 1.0 : (faded ? idleOpacity : 0.85))
