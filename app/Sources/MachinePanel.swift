@@ -65,9 +65,23 @@ struct MachinePanel: View {
                         // section 1 before "optimising" this line away.
                         if newCPU >= 68040 { m.mmu = true }
                         if newCPU < 68030 { m.mmu = false }
+                        m.fpu = nil   // the new CPU's usual FPU
                     }
 
                     note("The processor. 68000 is the A500, 020 the A1200. 040 and 060 are fast accelerator cards; some old games fail on them.")
+
+                    if m.cpu == 68020 || m.cpu == 68030 {
+                        Text("FPU").font(.caption).foregroundStyle(Color.note)
+                        Picker("FPU", selection: Binding(
+                            get: { m.fpu ?? (m.cpu == 68030 ? 68882 : 0) },
+                            set: { m.fpu = $0 })) {
+                            Text("None").tag(0)
+                            Text("68881").tag(68881)
+                            Text("68882").tag(68882)
+                        }
+                        .pickerStyle(.segmented)
+                        note("The maths coprocessor. Most games need none; 3D, ray tracing and some demos use it. The 68882 is the faster one.")
+                    }
 
                     Text("CPU Speed").font(.caption).foregroundStyle(Color.note)
                     Picker("CPU Speed", selection: $m.speed) {
@@ -110,6 +124,18 @@ struct MachinePanel: View {
                     }
                     .pickerStyle(.segmented)
                     note("The graphics generation: OCS for the A500, ECS for the A500+ and A600, AGA for the A1200 and A4000. AGA also runs most older software.")
+
+                    Text("Blitter").font(.caption).foregroundStyle(Color.note)
+                    Picker("Blitter", selection: $m.blitter) {
+                        ForEach(ConfigStore.Machine.Blitter.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(m.cpu == 68000)
+                    note(m.cpu == 68000
+                         ? "The 68000 runs the blitter cycle-exact, like a real A500."
+                         : "The graphics copier. Normal makes the CPU wait for it, as old games expect. Cycle-exact is the most faithful and slower. Immediate is fastest, for Workbench software; some games break with it.")
 
                     Text("Chip RAM").font(.caption).foregroundStyle(Color.note)
                     Picker("Chip RAM", selection: $m.chipHalfMB) {

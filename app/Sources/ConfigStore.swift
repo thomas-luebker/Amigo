@@ -356,7 +356,7 @@ enum ConfigStore {
         for key in ["cpu_type", "cpu_model", "fpu_model", "chipset", "chipset_compatible",
                     "cpu_24bit_addressing", "cpu_compatible", "cycle_exact",
                     "cpu_cycle_exact", "cpu_memory_cycle_exact", "blitter_cycle_exact",
-                    "cpu_data_cache", "mmu_model", "chipmem_size", "bogomem_size", "fastmem_size",
+                    "immediate_blits", "waiting_blits", "cpu_data_cache", "mmu_model", "chipmem_size", "bogomem_size", "fastmem_size",
                     "z3mem_size", "gfxcard_size", "gfxcard_type", "gfxcard_hardware_sprite",
                     "kickstart_rom_file", "kickstart_ext_rom_file", "cachesize"] {
             removeAll(key)
@@ -485,6 +485,32 @@ enum ConfigStore {
         var network: Bool     // bsdsocket_emu
         var mmu: Bool = false // emulate the 68030/040/060 MMU
         var speed: Speed = .original
+        /// 020/030 only: 0 = none, 68881 or 68882. nil = what the CPU had
+        /// before there was a choice: none on the 020, a 68882 on the 030.
+        var fpu: Int? = nil
+        var blitter: Blitter = .auto
+
+        /// The 68000 is always cycle-exact, blitter included; this applies
+        /// to 020 and up (issue #10). Auto is WinUAE's own preset behaviour
+        /// for those CPUs: normal blitter, and the CPU waits for a busy
+        /// blitter when a program does not (waiting_blits=automatic). Amigo
+        /// never wrote that key before 0.8.4, so it was off, which leaves
+        /// graphics glitches in games written for a slow 68000.
+        /// Exact makes the blitter and memory accesses cycle-exact
+        /// (cycle_exact=memory): the most faithful, and slower.
+        /// Immediate finishes every blit at once (immediate_blits): fastest,
+        /// for system-friendly software, and wrong for some games.
+        enum Blitter: Int, CaseIterable {
+            case auto = 0, exact = 1, immediate = 2
+
+            var label: String {
+                switch self {
+                case .auto: "Normal"
+                case .exact: "Cycle-exact"
+                case .immediate: "Immediate"
+                }
+            }
+        }
 
         /// CPU speed step. Maximum spends every spare host cycle on extra
         /// guest CPU speed: a permanently pegged core (~2.4x the battery
@@ -533,7 +559,26 @@ enum ConfigStore {
             rtgMB: min(intVal("gfxcard_size", 0), maxRTGMegabytes),
             network: currentValue("bsdsocket_emu") == "true",
             mmu: (currentValue("mmu_model").flatMap { Int($0) } ?? 0) > 0,
-            speed: currentSpeed)
+            speed: currentSpeed,
+            fpu: currentFPU,
+            blitter: currentBlitter)
+    }
+
+    /// An explicit FPU on a 020/030 config; nil when the key is missing or
+    /// the CPU has no choice (68000, or the 040/060's internal FPU).
+    static var currentFPU: Int? {
+        let cpu = currentValue("cpu_model").flatMap { Int($0) } ?? 68020
+        guard cpu == 68020 || cpu == 68030,
+              let v = currentValue("fpu_model").flatMap({ Int($0) }),
+              [0, 68881, 68882].contains(v) else { return nil }
+        return v
+    }
+
+    static var currentBlitter: Machine.Blitter {
+        if currentValue("immediate_blits") == "true" { return .immediate }
+        let cpu = currentValue("cpu_model").flatMap { Int($0) } ?? 68020
+        if cpu > 68000 && currentValue("cycle_exact") == "memory" { return .exact }
+        return .auto
     }
 
     /// The configured speed step. Configs from 0.8.0 and earlier carry only
@@ -574,8 +619,9 @@ enum ConfigStore {
         set("chipset_compatible", "-")
         set("cpu_model", String(m.cpu))
         let fpu: Int = switch m.cpu {
-        case 68000, 68020: 0
-        case 68030: 68882
+        case 68000: 0
+        case 68020: m.fpu ?? 0
+        case 68030: m.fpu ?? 68882
         default: m.cpu   // 040/060 internal FPU
         }
         set("fpu_model", String(fpu))
@@ -593,10 +639,19 @@ enum ConfigStore {
         // JIT available. Keep cycle-exactness for 68000 (game timing);
         // 020+ "workstation" setups get the fast loose profile.
         let exact = m.cpu == 68000
-        set("cycle_exact", exact ? "true" : "false")
+        // Blitter on 020+ (Machine.Blitter). The keys are written in this
+        // order on purpose: WinUAE parses top to bottom, and
+        // cpu_memory_cycle_exact=false switches blitter_cycle_exact off.
+        let exactBlits = !exact && m.blitter == .exact
+        let immediate = !exact && m.blitter == .immediate
+        set("cycle_exact", exact ? "true" : exactBlits ? "memory" : "false")
         set("cpu_cycle_exact", exact ? "true" : "false")
-        set("cpu_memory_cycle_exact", exact ? "true" : "false")
-        set("blitter_cycle_exact", exact ? "true" : "false")
+        set("cpu_memory_cycle_exact", exact || exactBlits ? "true" : "false")
+        set("blitter_cycle_exact", exact || exactBlits ? "true" : "false")
+        set("immediate_blits", immediate ? "true" : "false")
+        // Not available with a cycle-exact 68000, and WinUAE refuses it
+        // together with immediate blits.
+        set("waiting_blits", exact || immediate ? "disabled" : "automatic")
         set("cpu_data_cache", "false")   // 040/060 cache emulation is slow
         set("fpu_strict", "false")
         set("fpu_softfloat", "false")    // host FPU, not softfloat

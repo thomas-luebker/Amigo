@@ -91,9 +91,29 @@ Answered on GitHub. Checked with real touches (XCUITest, iPhone 17 simulator).
   default always applied. Existing setups and all presets keep the 512 K.
 - [x] **Long press** on the keyboard and picture buttons also fired the tap
   (`HoldButton`).
-- [ ] Wait for blitter (`waiting_blits`, off today) and collision level (already
-  full): no settings. Asked which titles need them.
-- [ ] FPU choice on the 030 (always 68882 today).
+- [x] **Blitter setting** (Machine, 020 and up; the 68000 stays fully
+  cycle-exact): Normal / Cycle-exact / Immediate. **Normal now also writes
+  `waiting_blits=automatic`**, which WinUAE's own presets set for every 020+
+  machine and Amigo never wrote: before this, the CPU did not wait for a busy
+  blitter, a likely cause of glitches like F/A-18 Interceptor's (Vweber73,
+  reply 2026-12-22). Cycle-exact = `cycle_exact=memory` (blitter and memory
+  accesses cycle-exact, CPU not; also forces `cpu_compatible`), slower.
+  Immediate = `immediate_blits=true` and waiting off (WinUAE refuses both
+  together). Key order in `writeMachine` matters: `cpu_cycle_exact=false`
+  copies itself into `cpu_memory_cycle_exact`, and that one being false
+  switches the blitter off. Checked 2026-12-23 in the iPhone 17 simulator with a temporary XCUITest
+  (not kept): every mode writes the intended keys, WinUAE's log shows
+  `memory-cycle-exact` for Cycle-exact and no fixup complaint. Not tried with
+  a game yet.
+- [x] **FPU choice on the 020 and 030**: None / 68881 / 68882, default as
+  before (020 none, 030 68882); changing the CPU resets it. Checked the same
+  way: `fpu_model=68881` written, the log says `FPU=68881`; on the A500 preset
+  the FPU choice is gone and the Blitter setting is greyed out.
+- [ ] Collision level: already full, no setting needed (Vweber73 agrees).
+- [ ] **Numpad covers the keyboard on iPhone** (Vweber73, 2026-12-22). Cause:
+  the numpad's bottom padding in `OverlayRoot` is fixed and ignores
+  `keyboardHeight`; `overlayBottomClearance` knows it. In landscape on a phone
+  there may be no room above the keyboard. Asked which iPhone and orientation.
 - [ ] Load-and-go WHDLoad (`.lha` in, HDF built on the fly), no date.
 
 ## Bluetooth mouse on iPhone (4★ AUS review, 2026-12-19, for 0.8.4)

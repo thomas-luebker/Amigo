@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261223 (branch duo-followups; adds the issue #10 fixes), not uploaded yet; 20261222 from `1b39438` is on TestFlight (uploaded 2026-12-19 11:19 PST, VALID)
+## 0.8.4 — build 20261223 (branch duo-followups; adds the issue #10 fixes, the Blitter setting and the 020/030 FPU choice), not uploaded yet; 20261222 from `1b39438` is on TestFlight (uploaded 2026-12-19 11:19 PST, VALID)
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
@@ -127,6 +127,8 @@ en-US What's New, draft:
     • Floppies stay in the drives when a machine change restarts the Amiga.
     • New switch for Slow RAM (Menu › Machine): some old games and demos need the 512 K, others fail with it.
     • A long press on the keyboard or picture button only opens the extra buttons; it no longer triggers the button itself as well.
+    • New Blitter setting for the 020 and faster (Menu › Machine): Normal, Cycle-exact or Immediate. Normal now makes the CPU wait for a busy blitter, as WinUAE does. That can fix graphics glitches in older games.
+    • Choose the FPU on the 020 and 030: none, 68881 or 68882.
 
 de-DE What's New, draft:
 
@@ -137,6 +139,8 @@ de-DE What's New, draft:
     • Disketten bleiben im Laufwerk, wenn eine Änderung an der Maschine den Amiga neu startet.
     • Neuer Schalter für Slow RAM (Menü › Machine): Manche alten Spiele und Demos brauchen die 512 K, andere laufen damit nicht.
     • Langes Drücken auf die Tastatur- oder Bildtaste öffnet nur noch die Zusatztasten und löst die Taste nicht mehr mit aus.
+    • Neue Blitter-Einstellung ab dem 020 (Menü › Machine): Normal, Cycle-exact oder Immediate. Bei Normal wartet die CPU jetzt wie in WinUAE auf einen beschäftigten Blitter. Das kann Grafikfehler in älteren Spielen beheben.
+    • FPU-Wahl für 020 und 030: keine, 68881 oder 68882.
 
 Promotional text, draft:
 
@@ -158,7 +162,9 @@ TestFlight (What to Test):
     8. Insert a floppy, change something under Menu › Machine and restart. The floppy should still be in the drive. After closing Amigo completely and opening it again, the drives are empty, as before.
     9. Menu › Machine › Slow RAM off: SysInfo should no longer show the 512 K.
     10. Hold the keyboard button, then the arrow button: only the extra buttons should appear. A short tap works as before.
-    11. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
+    11. Menu › Machine › A1200: the new Blitter setting has three modes, and FPU offers None, 68881 and 68882. Apply each and check that the Amiga restarts normally. On the A500 the Blitter setting is greyed out and there is no FPU choice.
+    12. An older game on an A1200 setup with Blitter on Normal, ideally F/A-18 Interceptor: are the graphics clean? Does Cycle-exact still run at a playable speed?
+    13. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
 
 ## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, submitted for review 2026-12-18 17:42 UTC (WAITING_FOR_REVIEW, tag `v0.8.3`); What's New + promo pushed and read back (en/de)
 
