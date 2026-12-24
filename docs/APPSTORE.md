@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261223 (branch duo-followups; adds the issue #10 fixes, the Blitter setting and the 020/030 FPU choice), not uploaded yet; 20261222 from `1b39438` is on TestFlight (uploaded 2026-12-19 11:19 PST, VALID)
+## 0.8.4 — build 20261224 (branch duo-followups; adds the numpad beside the keyboard and the landscape iPhone extras row), not uploaded yet; 20261223 (probably from `fad48d7`: issue #10 fixes, Blitter setting, 020/030 FPU choice) is on TestFlight (uploaded 2026-12-23 01:28 PST, VALID)
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
@@ -129,6 +129,7 @@ en-US What's New, draft:
     • A long press on the keyboard or picture button only opens the extra buttons; it no longer triggers the button itself as well.
     • New Blitter setting for the 020 and faster (Menu › Machine): Normal, Cycle-exact or Immediate. Normal now makes the CPU wait for a busy blitter, as WinUAE does. That can fix graphics glitches in older games.
     • Choose the FPU on the 020 and 030: none, 68881 or 68882.
+    • The numpad no longer covers the keyboard: it sits beside it, as on a real Amiga, or above it on an iPhone held upright. On an iPhone held sideways the extra buttons now line up in a row instead of running off the screen.
 
 de-DE What's New, draft:
 
@@ -141,6 +142,7 @@ de-DE What's New, draft:
     • Langes Drücken auf die Tastatur- oder Bildtaste öffnet nur noch die Zusatztasten und löst die Taste nicht mehr mit aus.
     • Neue Blitter-Einstellung ab dem 020 (Menü › Machine): Normal, Cycle-exact oder Immediate. Bei Normal wartet die CPU jetzt wie in WinUAE auf einen beschäftigten Blitter. Das kann Grafikfehler in älteren Spielen beheben.
     • FPU-Wahl für 020 und 030: keine, 68881 oder 68882.
+    • Der Ziffernblock verdeckt die Tastatur nicht mehr: Er sitzt wie beim echten Amiga daneben, auf dem iPhone im Hochformat darüber. Im Querformat liegen die Zusatztasten auf dem iPhone jetzt in einer Reihe, statt aus dem Bild zu laufen.
 
 Promotional text, draft:
 
@@ -164,7 +166,8 @@ TestFlight (What to Test):
     10. Hold the keyboard button, then the arrow button: only the extra buttons should appear. A short tap works as before.
     11. Menu › Machine › A1200: the new Blitter setting has three modes, and FPU offers None, 68881 and 68882. Apply each and check that the Amiga restarts normally. On the A500 the Blitter setting is greyed out and there is no FPU choice.
     12. An older game on an A1200 setup with Blitter on Normal, ideally F/A-18 Interceptor: are the graphics clean? Does Cycle-exact still run at a playable speed?
-    13. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
+    13. Keyboard and numpad together (hold the keyboard button, then tap the # button). iPhone sideways and iPad: the numpad sits right of the keyboard, same height, nothing overlaps. iPhone upright: it sits above the keyboard. On an iPhone held sideways, the extra buttons appear in a row next to the keyboard button and none is cut off.
+    14. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
 
 ## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, submitted for review 2026-12-18 17:42 UTC (WAITING_FOR_REVIEW, tag `v0.8.3`); What's New + promo pushed and read back (en/de)
 

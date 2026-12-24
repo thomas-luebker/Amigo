@@ -77,7 +77,7 @@ Mirco tested 0.8.0 from the store on his iPhone Duo and asked for three things.
   frame; clock glide at launch still there. Not on a real Duo yet.
 - [ ] Scanlines are not drawn on an external display (never were).
 
-## Issue #10, Vweber73 (2026-12-20, for 0.8.4, build 20261223)
+## Issue #10, Vweber73 (2026-12-20, for 0.8.4, builds 20261223/20261224)
 
 Answered on GitHub. Checked with real touches (XCUITest, iPhone 17 simulator).
 
@@ -110,10 +110,16 @@ Answered on GitHub. Checked with real touches (XCUITest, iPhone 17 simulator).
   way: `fpu_model=68881` written, the log says `FPU=68881`; on the A500 preset
   the FPU choice is gone and the Blitter setting is greyed out.
 - [ ] Collision level: already full, no setting needed (Vweber73 agrees).
-- [ ] **Numpad covers the keyboard on iPhone** (Vweber73, 2026-12-22). Cause:
-  the numpad's bottom padding in `OverlayRoot` is fixed and ignores
-  `keyboardHeight`; `overlayBottomClearance` knows it. In landscape on a phone
-  there may be no room above the keyboard. Asked which iPhone and orientation.
+- [x] **Numpad covered the keyboard on iPhone** (Vweber73, 2026-12-22/23:
+  iPhone 12, sideways). With the Amiga keyboard showing, the numpad is now
+  part of its block (`OverlayRoot`): to the right at the same height when a
+  key unit stays >= 28 pt (iPhone landscape, iPad), else above it,
+  right-aligned (iPhone portrait). The free-floating numpad is only used
+  without the keyboard and on the fold layouts. Also found: in iPhone
+  landscape the long-press extras column ran off the top of the screen with
+  the keyboard up (the numpad button was not reachable); on a compact height
+  the extras of both quick buttons are now a row (`sideways`). Checked with
+  XCUITest on the iPhone 17e simulator, landscape and portrait, build 20261224.
 - [ ] Load-and-go WHDLoad (`.lha` in, HDF built on the fly), no date.
 
 ## Bluetooth mouse on iPhone (4★ AUS review, 2026-12-19, for 0.8.4)

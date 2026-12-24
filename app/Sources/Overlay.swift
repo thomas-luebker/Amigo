@@ -1053,8 +1053,33 @@ struct OverlayRoot: View {
                         // iPhone only: cap the keyboard so the emulator
                         // stays visible. iPad keeps its full-size keys
                         // unconditionally (maxHeight stays .infinity).
-                        AmigaKeyboardView(maxHeight: inputCompact ? geo.size.height * 0.48 : .infinity)
-                            .interactiveArea("keyboard")
+                        let kbMax = inputCompact ? geo.size.height * 0.48 : CGFloat.infinity
+                        // With the numpad on, it sits to the right of the
+                        // keyboard at the same height, as on a real Amiga,
+                        // instead of floating over the keys (Vweber73, #10:
+                        // on an iPhone in landscape it covered them). Key
+                        // width: 15 keyboard units plus 4 numpad keys share
+                        // the row, minus padding and gaps.
+                        let padUnit = max(1, (geo.size.width - 24 - 16 - 14 * 5 - 6 - 27) / 19)
+                        let padRow = (AmigaKeyboardView.outerHeight(maxHeight: kbMax) - 12 - 15) / 4
+                        // Too narrow for that (a phone upright): the numpad
+                        // sits on top of the keyboard, right-aligned.
+                        let beside = padUnit >= 28
+                        VStack(alignment: .trailing, spacing: 6) {
+                            if state.showNumpad && !beside {
+                                NumpadView()
+                                    .interactiveArea("numpad")
+                            }
+                            HStack(alignment: .bottom, spacing: 6) {
+                                AmigaKeyboardView(maxHeight: kbMax)
+                                    .interactiveArea("keyboard")
+                                if state.showNumpad && beside {
+                                    NumpadView(keyWidth: padUnit, keyHeight: padRow)
+                                        .frame(width: NumpadView.outerWidth(keyWidth: padUnit))
+                                        .interactiveArea("numpad")
+                                }
+                            }
+                        }
                             // Report the strip the keyboard occupies so the
                             // core lays the picture out above it instead of
                             // underneath (the r/amiga portrait request).
@@ -1105,7 +1130,9 @@ struct OverlayRoot: View {
                 }
             }
 
-            if state.showNumpad && !tabletop {
+            // Beside the keyboard instead when that is showing (above).
+            if state.showNumpad && !tabletop
+                && !(state.showAmigaKeyboard && state.foldLayout == nil) {
                 VStack {
                     Spacer()
                     HStack {
@@ -1291,6 +1318,12 @@ struct QuickControls: View {
 
     private var bottomPadding: CGFloat { overlayBottomClearance(state) }
 
+    /// iPhone in landscape: above the keyboard there is room for one
+    /// button, not a column of four, and the column ran off the top of the
+    /// screen (the numpad button with it). The extras go in a row instead.
+    @Environment(\.verticalSizeClass) private var vSize
+    private var sideways: Bool { vSize == .compact && placement == .corner }
+
     var body: some View {
         if let rail = placement.rail {
             RailRow(rail: rail) { keyboardButton } extras: {
@@ -1310,9 +1343,12 @@ struct QuickControls: View {
             VStack(alignment: .leading, spacing: 4) {
                 Spacer(minLength: 0)
 
-                if state.quickExpanded { extraButtons }
+                if state.quickExpanded && !sideways { extraButtons }
 
-                keyboardButton
+                HStack(spacing: 4) {
+                    keyboardButton
+                    if state.quickExpanded && sideways { extraButtons }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .padding(.leading, 16)
@@ -1374,7 +1410,7 @@ struct QuickControls: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip ? .leading : .bottom))))
+        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip || sideways ? .leading : .bottom))))
     }
 }
 
@@ -1419,9 +1455,12 @@ struct QuickDisplay: View {
             .animation(Self.zoomAnimation, value: state.pictureMode)
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                fitButton
+                HStack(spacing: 4) {
+                    fitButton
+                    if state.quickDisplayExpanded && sideways { extraButtons }
+                }
 
-                if state.quickDisplayExpanded { extraButtons }
+                if state.quickDisplayExpanded && !sideways { extraButtons }
 
                 Spacer(minLength: 0)
             }
@@ -1435,6 +1474,11 @@ struct QuickDisplay: View {
 
     /// See QuickControls.areaID.
     private func areaID(_ id: String) -> String { placement.idPrefix + id }
+
+    /// See QuickControls.sideways: the column would run into the keyboard
+    /// button below it.
+    @Environment(\.verticalSizeClass) private var vSize
+    private var sideways: Bool { vSize == .compact && placement == .corner }
 
     /// Same length and curve as animate_picture_zoom in video_sdl.cpp.
     private static let zoomAnimation = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.25)
@@ -1497,7 +1541,7 @@ struct QuickDisplay: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .interactiveArea(id)
-        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip ? .leading : .top))))
+        .transition(.opacity.combined(with: .move(edge: railEdge ?? (placement == .strip || sideways ? .leading : .top))))
     }
 }
 

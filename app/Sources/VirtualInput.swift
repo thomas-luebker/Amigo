@@ -126,6 +126,14 @@ struct AmigaKeyboardView: View {
         return max(1, (width - gaps) / max(units, 0.001))
     }
 
+    /// Outer height of the keyboard, padding included, for a given
+    /// `maxHeight`. The numpad beside it uses this to match it exactly.
+    static func outerHeight(maxHeight: CGFloat) -> CGFloat {
+        let kb = AmigaKeyboardView(maxHeight: maxHeight)
+        return CGFloat(rows.count) * kb.rowHeight
+            + CGFloat(rows.count - 1) * kb.vSpacing + 16 + 16
+    }
+
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: vSpacing) {
@@ -248,6 +256,14 @@ struct FunctionKeyBar: View {
 /// Numeric keypad — WHDLoad quit keys and many tools live here; the iPad
 /// Magic Keyboard has no numpad.
 struct NumpadView: View {
+    /// Key size. The defaults are the free-floating pad; beside the Amiga
+    /// keyboard the caller sizes the keys to line up with it.
+    var keyWidth: CGFloat = 46
+    var keyHeight: CGFloat = 40
+
+    /// Width of the pad, padding included, for a given key width.
+    static func outerWidth(keyWidth: CGFloat) -> CGFloat { 4 * keyWidth + 3 * 5 + 12 }
+
     private static let grid: [[(String, Int)]] = [
         [("7", SC.kp7), ("8", SC.kp8), ("9", SC.kp9), ("/", SC.kpDivide)],
         [("4", SC.kp4), ("5", SC.kp5), ("6", SC.kp6), ("*", SC.kpMultiply)],
@@ -261,7 +277,7 @@ struct NumpadView: View {
                 HStack(spacing: 5) {
                     ForEach(0..<Self.grid[r].count, id: \.self) { c in
                         let (label, code) = Self.grid[r][c]
-                        KeyButton(key: Key(label: label, code: code), width: 46, height: 40)
+                        KeyButton(key: Key(label: label, code: code), width: keyWidth, height: keyHeight)
                     }
                 }
             }
