@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261224 (branch duo-followups; adds the numpad beside the keyboard, the landscape iPhone extras row, folders as drives and automatic RTG acceleration), not uploaded yet; 20261223 (probably from `fad48d7`: issue #10 fixes, Blitter setting, 020/030 FPU choice) is on TestFlight (uploaded 2026-12-23 01:28 PST, VALID)
+## 0.8.4 — build 20261224 from `233561f` (branch duo-followups; numpad beside the keyboard, landscape iPhone extras row, folders as drives, automatic RTG acceleration), uploaded 2026-12-25 12:59 PST, VALID; earlier: 20261223 (probably `fad48d7`) uploaded 2026-12-23 01:28 PST
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
