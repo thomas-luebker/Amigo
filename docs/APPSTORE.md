@@ -67,6 +67,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     • Virtual Amiga keyboard, numpad, function keys and joystick overlays
     • Floppy images (ADF/ADZ/DMS) and hard drive images (HDF, RDB and
       plain), added via the Files app
+    • Any folder in the Files app as an Amiga hard drive, read and write
     • Internet access for Amiga software through the bsdsocket library
     • Save and switch between named machine configurations
     • Starts right away with the bundled open-source AROS Kickstart
@@ -113,7 +114,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261224 from `233561f` (branch duo-followups; numpad beside the keyboard, landscape iPhone extras row, folders as drives, automatic RTG acceleration), uploaded 2026-12-25 12:59 PST, VALID; earlier: 20261223 (probably `fad48d7`) uploaded 2026-12-23 01:28 PST
+## 0.8.4 — build 20261224 from `233561f` (branch duo-followups; numpad beside the keyboard, landscape iPhone extras row, folders as drives, automatic RTG acceleration), uploaded 2026-12-25 12:59 PST, VALID, attached to the new 0.8.4 iOS record (PREPARE_FOR_SUBMISSION, not submitted); What's New, promo and the folder line in the description pushed and read back (en/de); tag `v0.8.4`; earlier: 20261223 (probably `fad48d7`) uploaded 2026-12-23 01:28 PST
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
@@ -150,11 +151,11 @@ de-DE What's New, draft:
 
 Promotional text, draft:
 
-    New in 0.8.4: CRT scanlines that follow the Amiga's own picture lines, and a smooth switch between Fit and Fill.
+    New in 0.8.4: folders as Amiga hard drives, a Bluetooth mouse on iPhone, CRT scanlines you can see, and a numpad beside the keyboard.
 
 de-DE promotional text, draft:
 
-    Neu in 0.8.4: CRT-Scanlines, die den Bildzeilen des Amiga folgen, und ein weicher Wechsel zwischen Fit und Fill.
+    Neu in 0.8.4: Ordner als Amiga-Festplatte, Bluetooth-Maus am iPhone, sichtbare CRT-Scanlines und ein Ziffernblock neben der Tastatur.
 
 TestFlight (What to Test):
 
@@ -750,6 +751,8 @@ that de-DE inherits the en-US screenshots (it has no sets of its own).
       Joystick-Overlays
     • Disketten-Images (ADF/ADZ/DMS) und Festplatten-Images (HDF, RDB
       und plain) — einfach über die Dateien-App hinzufügen
+    • Jeder Ordner aus der Dateien-App als Amiga-Festplatte, mit Lese- und
+      Schreibzugriff
     • Internetzugang für Amiga-Software über die bsdsocket-Bibliothek
     • Benannte Maschinen-Konfigurationen speichern und umschalten
     • Startet sofort mit dem mitgelieferten quelloffenen
