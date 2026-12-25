@@ -154,9 +154,6 @@ Workbench that opens a PAL screen does not need RTG at all.
 moves but nothing clicks, from any source. Quit and reopen Amigo; the
 controller stays paired. (Known bug, being tracked.)
 
-**Hi-colour graphics look wrong.** Keep *Display › RTG Accel* off (the
-default).
-
 **Screen cut off by rounded corners or the notch.** *Display › Display:
 Safe Area / Fullscreen*.
 
@@ -182,7 +179,11 @@ Tap the **gear** (top-right; it fades while you work — tap to bring it back):
 - **Import Files…** — bring disks, ROMs and hard-drive images in without
   leaving the app
 - **Kickstart ROM…** — built-in AROS, or your own
-- **Hard Drives…** — mount `.hdf` images, several at once
+- **Hard Drives…** — mount `.hdf` images, several at once, or a folder as
+  a drive (*Add Folder as Drive…*): the Amiga reads and writes the folder
+  directly, which saves rebuilding an HDF when you move files back and forth.
+  The folder can be in *Amigo › HardDrives*, iCloud Drive or anywhere else in
+  Files. It boots only if it holds a system (`S/Startup-Sequence`).
 - **CD-ROM & CD32 Console…** — insert a CD image; one tap switches to a
   full CD32 console (needs the CD32 Kickstart + extended ROM in `Kickstarts`)
 - **Machine…** — presets (A500, A1200, A1200 Turbo, RTG + Net), CPU,
@@ -193,7 +194,7 @@ Tap the **gear** (top-right; it fades while you work — tap to bring it back):
 - **iCloud Sync…** — configurations and save states across your devices
 - **Clipboard…** — copy and paste between iOS and the Amiga
 - **Display…** — Picture Fit/Fill/Stretch, CRT scanlines, Safe Area/Fullscreen,
-  RTG Accel, LED bar, TV Out
+  LED bar, TV Out
 - **Input & Overlays…** — Amiga keyboard, function keys, numpad, virtual
   joystick, keyboard style, 1:1 Mouse, Pencil pressure, serial tablet,
   floppy haptics

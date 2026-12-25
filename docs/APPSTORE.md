@@ -113,7 +113,7 @@ Evergreen fallback, for when the 0.7.1 news goes stale:
     third-party trademarks in keywords are a rejection trigger; "amiga"
     is needed for search and is standard across shipping emulators.)
 
-## 0.8.4 — build 20261224 (branch duo-followups; adds the numpad beside the keyboard and the landscape iPhone extras row), not uploaded yet; 20261223 (probably from `fad48d7`: issue #10 fixes, Blitter setting, 020/030 FPU choice) is on TestFlight (uploaded 2026-12-23 01:28 PST, VALID)
+## 0.8.4 — build 20261224 (branch duo-followups; adds the numpad beside the keyboard, the landscape iPhone extras row, folders as drives and automatic RTG acceleration), not uploaded yet; 20261223 (probably from `fad48d7`: issue #10 fixes, Blitter setting, 020/030 FPU choice) is on TestFlight (uploaded 2026-12-23 01:28 PST, VALID)
 
 TestFlight first. No App Store Connect record yet (0.8.3 is live since
 2026-12-19), and the texts below are only for when 0.8.4 goes to the store.
@@ -130,6 +130,8 @@ en-US What's New, draft:
     • New Blitter setting for the 020 and faster (Menu › Machine): Normal, Cycle-exact or Immediate. Normal now makes the CPU wait for a busy blitter, as WinUAE does. That can fix graphics glitches in older games.
     • Choose the FPU on the 020 and 030: none, 68881 or 68882.
     • The numpad no longer covers the keyboard: it sits beside it, as on a real Amiga, or above it on an iPhone held upright. On an iPhone held sideways the extra buttons now line up in a row instead of running off the screen.
+    • Folders as hard drives: Menu › Hard Drives › Add Folder as Drive. The Amiga reads and writes the folder directly, from Amigo's own HardDrives folder, iCloud Drive or anywhere else in Files. No more rebuilding an HDF to move files back and forth.
+    • Graphics card screens with more than 256 colours always draw correctly now. The RTG Accel switch is gone: Amigo speeds up 256-colour screens by itself and leaves the rest to the Amiga.
 
 de-DE What's New, draft:
 
@@ -143,6 +145,8 @@ de-DE What's New, draft:
     • Neue Blitter-Einstellung ab dem 020 (Menü › Machine): Normal, Cycle-exact oder Immediate. Bei Normal wartet die CPU jetzt wie in WinUAE auf einen beschäftigten Blitter. Das kann Grafikfehler in älteren Spielen beheben.
     • FPU-Wahl für 020 und 030: keine, 68881 oder 68882.
     • Der Ziffernblock verdeckt die Tastatur nicht mehr: Er sitzt wie beim echten Amiga daneben, auf dem iPhone im Hochformat darüber. Im Querformat liegen die Zusatztasten auf dem iPhone jetzt in einer Reihe, statt aus dem Bild zu laufen.
+    • Ordner als Festplatte: Menü › Hard Drives › Add Folder as Drive. Der Amiga liest und schreibt den Ordner direkt, ob im HardDrives-Ordner von Amigo, in iCloud Drive oder an einem anderen Ort in der Dateien-App. Kein Umweg mehr über eine neu gebaute HDF.
+    • Bildschirme der Grafikkarte mit mehr als 256 Farben werden jetzt immer richtig gezeichnet. Der Schalter RTG Accel entfällt: Amigo beschleunigt 256-Farben-Bildschirme von selbst und überlässt den Rest dem Amiga.
 
 Promotional text, draft:
 
@@ -167,7 +171,9 @@ TestFlight (What to Test):
     11. Menu › Machine › A1200: the new Blitter setting has three modes, and FPU offers None, 68881 and 68882. Apply each and check that the Amiga restarts normally. On the A500 the Blitter setting is greyed out and there is no FPU choice.
     12. An older game on an A1200 setup with Blitter on Normal, ideally F/A-18 Interceptor: are the graphics clean? Does Cycle-exact still run at a playable speed?
     13. Keyboard and numpad together (hold the keyboard button, then tap the # button). iPhone sideways and iPad: the numpad sits right of the keyboard, same height, nothing overlaps. iPhone upright: it sits above the keyboard. On an iPhone held sideways, the extra buttons appear in a row next to the keyboard button and none is cut off.
-    14. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
+    14. Menu › Hard Drives › Add Folder as Drive: pick a folder, once in Amigo › HardDrives and once in iCloud Drive. It appears as DHx: on the Workbench. Copy a file onto it on the Amiga and check that it shows up in Files, and the other way round. Close Amigo completely, open it again: the iCloud folder must still be there and writable.
+    15. A Workbench with RTG in 16 or 24 bit (Machine › RTG Graphics Card, Picasso96 mode with more colours): window gadgets and icons must be drawn, not blank. Also try an 8-bit mode: is it as fast as before?
+    16. If Amigo crashes, open it again and send Files › Amigo › amigo-log.prev.txt.
 
 ## 0.8.3 — build 20261219 from `534377a` (branch duo-followups), uploaded 2026-12-18 09:18 PST, VALID, submitted for review 2026-12-18 17:42 UTC (WAITING_FOR_REVIEW, tag `v0.8.3`); What's New + promo pushed and read back (en/de)
 

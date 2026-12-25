@@ -364,7 +364,9 @@ enum BootCheck {
             setup.append((hf.volume, hf.name))
             if !FileManager.default.fileExists(atPath: hf.path) {
                 findings.append(Finding(severity: .problem, title: "\(hf.volume) \(hf.name) is missing",
-                                        detail: "The image file is gone from HardDrives. Eject it under Hard Drives… and mount it again."))
+                                        detail: hf.isFolder
+                                            ? "Amigo cannot reach this folder any more: it was moved, deleted, or is on another device. Eject it under Hard Drives… and add it again."
+                                            : "The image file is gone from HardDrives. Eject it under Hard Drives… and mount it again."))
             }
         }
 

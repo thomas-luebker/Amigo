@@ -122,6 +122,33 @@ Answered on GitHub. Checked with real touches (XCUITest, iPhone 17 simulator).
   XCUITest on the iPhone 17e simulator, landscape and portrait, build 20261224.
 - [ ] Load-and-go WHDLoad (`.lha` in, HDF built on the fly), no date.
 
+## Issue #4 (folders as drives) and #6 (RTG Accel), for 0.8.4 build 20261224
+
+- [x] **Folder as a drive** (HoraceAndTheSpider, #4; promised for 0.8.0,
+  built 2026-12-25). Hard Drives › *Add Folder as Drive…* opens a folder
+  picker in HardDrives; any folder in Files works. Written as
+  `filesystem2=rw,DHn:<Volume>:<path>,<bootpri>` (WinUAE's fsdb_unix does
+  the rest). Volume = folder name; Workbench/Work/System/RAM get " Folder"
+  appended (AmigaOS drops a second Work silently). bootpri 0 only if the
+  folder has `S/Startup-Sequence`, else -128. Folders outside Amigo:
+  security-scoped bookmark in UserDefaults `folderDriveBookmarks`, reopened
+  in `ipaduae_heal_config_paths` before the core reads the config; a moved
+  folder's path is rewritten in every config. DH numbers shared with HDFs;
+  the Amiga Imager hand-off removes folders too (DH0 clash). Checked in the
+  iPhone 17e simulator: AROS booted from the folder and wrote a file into
+  it (inside Amigo and in On My iPhone), picker flow, eject, and relaunch.
+  **The simulator does not enforce the sandbox: the bookmark path is
+  unproven on a device.** Not tried: iCloud Drive files that are not
+  downloaded, Dropbox and other providers (POSIX reads of dataless files).
+  Remember the crash guard when testing: a relaunch within 30 s of the
+  change restores the old config.
+- [x] **RTG Accel switch removed** (#6). The core now accelerates only
+  8-bit (`unix_rtg_accel_for` in `od-unix/rtg.cpp`, bytes per pixel == 1)
+  and returns every >8-bit op to the Amiga's software path, which is what
+  "off" did. Planar2Direct is always software. The app always enables it.
+  Root cause of the >8-bit errors still open (item under Performance). Not
+  checked on a hi-colour screen: the 3.2.3 RTG image is only in iCloud.
+
 ## Bluetooth mouse on iPhone (4★ AUS review, 2026-12-19, for 0.8.4)
 
 - [x] **A mouse did not move the pointer on iPhone.** iPhone has no system pointer:

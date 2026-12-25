@@ -117,7 +117,9 @@ final class OverlayInstaller {
         NSLog("iPadUAE overlay: installing overlay window on scene")
         // Apply persisted display preferences to the core.
         ipaduae_set_safe_area(OverlayState.shared.fullscreenDisplay ? 0 : 1)
-        ipaduae_set_rtg_accel(OverlayState.shared.rtgAccel ? 1 : 0)
+        // RTG acceleration: the core uses it for 8-bit modes only and
+        // draws everything else the correct way (GitHub #6). No switch.
+        ipaduae_set_rtg_accel(1)
         ipaduae_set_vsync(OverlayState.shared.vsync ? 1 : 0)
         ipaduae_set_external_display(OverlayState.shared.externalDisplay ? 1 : 0)
         let host = OverlayHostingController(rootView: OverlayRoot { _ in })
@@ -403,7 +405,6 @@ final class OverlayState: ObservableObject {
     @Published var showNumpad = false
     @Published var fullscreenDisplay = UserDefaults.standard.bool(forKey: "fullscreenDisplay")
     @Published var showLEDs = UserDefaults.standard.object(forKey: "showLEDs") as? Bool ?? true
-    @Published var rtgAccel = UserDefaults.standard.object(forKey: "rtgAccel") as? Bool ?? false
     @Published var vsync = UserDefaults.standard.object(forKey: "vsync") as? Bool ?? false
 
     func setVsync(_ on: Bool) {
@@ -1902,14 +1903,6 @@ struct DisplayPanel: View {
                             detail: "Paces the Amiga to the screen: smoother scrolling and a cooler device. Off lets a Maximum-speed CPU run flat out.") {
                         state.setVsync(!state.vsync)
                     }
-                    MenuRow(icon: state.rtgAccel ? "bolt.fill" : "bolt.slash",
-                            title: state.rtgAccel ? "RTG Accel: On (fast)" : "RTG Accel: Off (correct >8-bit)",
-                            active: state.rtgAccel,
-                            detail: "Faster drawing on graphics-card (RTG) screens. Leave it off if hi-colour screens show wrong graphics.") {
-                        state.rtgAccel.toggle()
-                        UserDefaults.standard.set(state.rtgAccel, forKey: "rtgAccel")
-                        ipaduae_set_rtg_accel(state.rtgAccel ? 1 : 0)
-                    }
                     MenuRow(icon: state.showLEDs ? "circle.grid.2x1.fill" : "circle.grid.2x1",
                             title: state.showLEDs ? "Hide LED Bar" : "Show LED Bar",
                             active: state.showLEDs,
@@ -2327,7 +2320,7 @@ struct HardDrivePicker: View {
                 Text("Hard Drives").font(.headline)
             }
             .padding(.bottom, 6)
-            Text("Mount several HDF images at once — they appear as DH0:, DH1:, DH2:… Adding or ejecting one restarts the Amiga.")
+            Text("Mount several HDF images or folders at once — they appear as DH0:, DH1:, DH2:… Adding or ejecting one restarts the Amiga.")
                 .font(.footnote).foregroundStyle(Color.note).padding(.bottom, 4)
 
             // The fresh-install footgun: most ready-made Workbench images
@@ -2346,7 +2339,7 @@ struct HardDrivePicker: View {
                     .foregroundStyle(Color.note).padding(.top, 2)
                 ForEach(mounted) { drive in
                     MenuRow(icon: "eject",
-                            title: "\(drive.volume)  \(drive.name)",
+                            title: "\(drive.volume)  \(drive.name)" + (drive.isFolder ? "  · folder" : ""),
                             active: true) {
                         ConfigStore.unmountHardfile(unit: drive.unit)
                         onDone()
@@ -2388,6 +2381,16 @@ struct HardDrivePicker: View {
                 }
             }
             .frame(maxHeight: 420)
+
+            Divider().padding(.vertical, 4)
+            // GitHub #4: a folder as a drive, read and write, for moving
+            // files to and from the Amiga without rebuilding an HDF. The
+            // picker opens in HardDrives; any folder in Files works.
+            MenuRow(icon: "folder.badge.plus",
+                    title: "Add Folder as Drive…",
+                    detail: "The Amiga sees the folder as a disk and can read and write it. Pick one in Files › Amigo › HardDrives, iCloud Drive or another place in Files.") {
+                FolderPickerPresenter.shared.present { onDone() }
+            }
         }
     }
 }

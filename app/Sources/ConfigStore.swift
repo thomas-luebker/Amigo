@@ -209,6 +209,8 @@ enum ConfigStore {
     struct MountedDrive: Identifiable, Hashable {
         let unit: Int          // 0 for DH0/uae0, 1 for DH1/uae1, …
         let path: String
+        /// A host folder (`filesystem2=`) rather than an image (`hardfile2=`).
+        var isFolder = false
         var id: Int { unit }
         var volume: String { "DH\(unit):" }
         var name: String { (path as NSString).lastPathComponent }
@@ -219,6 +221,10 @@ enum ConfigStore {
     /// Parsed rather than remembered, so it stays correct for configs the
     /// user imported or edited by hand.
     static var mountedHardfiles: [MountedDrive] {
+        (mountedImages + mountedFolders).sorted { $0.unit < $1.unit }
+    }
+
+    private static var mountedImages: [MountedDrive] {
         allValues("hardfile2").compactMap { value -> MountedDrive? in
             // rw,DH0:/path/to.hdf,sectors,surfaces,reserved,blocksize,bootpri,filesys,controller
             //  0        1            2       3        4         5        6       7        8
@@ -239,7 +245,23 @@ enum ConfigStore {
             guard !path.isEmpty else { return nil }
             return MountedDrive(unit: unit, path: path)
         }
-        .sorted { $0.unit < $1.unit }
+    }
+
+    /// Folders mounted as drives (GitHub #4). The line is
+    /// `rw,DH1:Volume:/path/to/folder,bootpri`: the volume name never
+    /// contains a colon, the path may contain anything, so it is split at
+    /// the first two colons and the last comma.
+    static var mountedFolders: [MountedDrive] {
+        allValues("filesystem2").compactMap { value -> MountedDrive? in
+            guard let firstComma = value.firstIndex(of: ","),
+                  let lastComma = value.lastIndex(of: ","), firstComma < lastComma else { return nil }
+            let mid = value[value.index(after: firstComma)..<lastComma]
+            let parts = mid.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3,
+                  parts[0].uppercased().hasPrefix("DH"),
+                  let unit = Int(parts[0].dropFirst(2)), !parts[2].isEmpty else { return nil }
+            return MountedDrive(unit: unit, path: String(parts[2]), isFolder: true)
+        }
     }
 
     /// Lowest DH number not already taken. Reuses gaps, so ejecting DH1
@@ -296,16 +318,60 @@ enum ConfigStore {
         restart()
     }
 
+    /// Mount a host folder as the next free DH unit (GitHub #4). The
+    /// Amiga sees it as an ordinary volume, read and write, so files can
+    /// go back and forth without rebuilding an HDF.
+    ///
+    /// The volume is named after the folder. Names an AmigaOS system
+    /// already uses get a suffix: a second volume called Work is silently
+    /// dropped by AmigaOS while it still looks mounted to the emulator.
+    /// A folder only boots when it holds a system (S/Startup-Sequence);
+    /// otherwise bootpri -128 keeps Kickstart from trying it.
+    static func mountFolder(url: URL) {
+        guard !isMounted(url: url) else { return }
+        snapshotBeforeRiskyChange()
+        let unit = nextFreeHardfileUnit()
+        let name = folderVolumeName(for: url)
+        let fm = FileManager.default
+        let boots = fm.fileExists(atPath: url.appendingPathComponent("S/Startup-Sequence").path)
+            || fm.fileExists(atPath: url.appendingPathComponent("s/startup-sequence").path)
+        append("filesystem2", "rw,DH\(unit):\(name):\(canonicalPath(url.path)),\(boots ? 0 : -128)")
+        restart()
+    }
+
+    static func folderVolumeName(for url: URL) -> String {
+        // AmigaDOS volume names: no colon or slash; kept short.
+        var base = url.lastPathComponent
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ",", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        if base.isEmpty { base = "Folder" }
+        base = String(base.prefix(24))
+        let reserved: Set<String> = ["workbench", "work", "system", "ram disk", "ram"]
+        let taken = Set(allValues("filesystem2").compactMap { v -> String? in
+            let p = v.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            return p.count == 3 ? p[1].lowercased() : nil
+        })
+        let first = reserved.contains(base.lowercased()) ? base + " Folder" : base
+        var name = first
+        var n = 2
+        while taken.contains(name.lowercased()) { name = "\(first) \(n)"; n += 1 }
+        return name
+    }
+
     /// Eject one drive, leaving the others mounted.
     static func unmountHardfile(unit: Int) {
         snapshotBeforeRiskyChange()
         removeWhere("hardfile2") { $0.contains("DH\(unit):") }
+        removeWhere("filesystem2") { $0.contains(",DH\(unit):") }
         restart()
     }
 
     static func unmountAllHardfiles() {
         snapshotBeforeRiskyChange()
         removeAll("hardfile2")
+        removeAll("filesystem2")
         restart()
     }
 
@@ -603,6 +669,7 @@ enum ConfigStore {
         snapshotBeforeRiskyChange()
         writeMachine(m)
         removeAll("hardfile2")
+        removeAll("filesystem2")   // a folder on DH0 would clash
         let geo = isRDB(url: url) ? "0,0,0,512" : "32,1,2,512"
         append("hardfile2", "rw,DH0:\(canonicalPath(url.path)),\(geo),0,,uae0")
         restart(keepFloppies: false)   // this image must boot, not a floppy
@@ -923,4 +990,6 @@ public func ipaduae_heal_config_paths() {
     // session crashed mid-change), then heal container paths in it.
     ConfigStore.recoverFromCrashedChange()
     ConfigStore.healAllConfigurations()
+    // Folders outside Amigo's own: reopen access before WinUAE reads them.
+    FolderDrives.restoreAccess()
 }
